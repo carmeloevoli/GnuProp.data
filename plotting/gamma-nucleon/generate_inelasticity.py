@@ -4,7 +4,7 @@
 Runs SOPHIA through chromo on a dense grid and writes the measured mean
 inelasticity straight to `data/inelasticity_photopion_sophia.txt`. No fit is
 involved: the table replaces the four-parameter curve that used to live in
-`src/sophia_fit_inelasticity.cpp`, which was 10% low at the plateau and 22% low
+`src/sophia_fit_inelasticity.cpp`, which was 7.7% low at the plateau and 22% low
 around the Delta resonance.
 
     ./generate_inelasticity.py --jobs 12          # the production table

@@ -239,6 +239,7 @@ install(FILES
   data/ebl_Dominguez2011_fiducial.txt
   data/ebl_Saldana2021_fiducial.txt
   data/inelasticity_photopion_sophia.txt
+  data/kernels_photopion_kelner2008.txt
   data/xsecs_photopion_sophia.txt
   DESTINATION ${CMAKE_INSTALL_DATADIR}/GnuPropData
 )

@@ -152,8 +152,8 @@ data::Table make_photopion_secondary_production_table(
   metadata["eta_definition"] = "eta=4*epsilon*E_proton/proton_mass^2";
   metadata["production_kernel"] = rates.model_id();
   metadata["integration"] =
-      "composite 8-point Gauss-Legendre in log eta, split at all fit and "
-      "analytic branch boundaries";
+      "composite 8-point Gauss-Legendre in log eta, split at every breakpoint "
+      "the kernel model reports";
   metadata["maximum_log_eta_step"] =
       numeric_string(rates.settings().maximum_log_eta_step);
   metadata["axis_order"] =
