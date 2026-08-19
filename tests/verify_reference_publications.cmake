@@ -23,6 +23,10 @@ verify_publication(
   82a7292299f6702a8cd58a7a6e0079dced0e0671b7e05b562be3686c2cd8899d
 )
 verify_publication(
-  Kelner+08_PRD_78.pdf
-  93d0bd1eddf62244204adb1f9b30ba24d21c05f6b09e1614243cbf7e25bf7c81
+  Kelner+08_0803.0688v3.pdf
+  f8f89dd8e3cd5d2ec1c432038027117f03b1b12c0ff5524255568e3719fdbe6a
+)
+verify_publication(
+  Mücke+00_9903478v1.pdf
+  6a74b710a8aea7428101dd796fc8c6741ef19b5b8aac09fca4f4dae191966c6d
 )
