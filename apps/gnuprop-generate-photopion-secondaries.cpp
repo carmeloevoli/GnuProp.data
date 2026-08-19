@@ -1,7 +1,7 @@
 #include "gnuprop/data/binary_table.hpp"
 #include "gnuprop/physics/cmb_photon_field.hpp"
 #include "gnuprop/physics/constants.hpp"
-#include "gnuprop/physics/kelner_aharonian_2008_photopion.hpp"
+#include "gnuprop/physics/tabulated_photopion_secondary_model.hpp"
 #include "gnuprop/physics/photopion_secondary_production.hpp"
 #include "gnuprop/physics/photopion_secondary_production_table.hpp"
 #include "gnuprop/physics/tabulated_photon_field.hpp"
@@ -25,7 +25,7 @@ namespace {
 struct Options {
   std::filesystem::path output;
   std::filesystem::path data_directory = "data";
-  std::filesystem::path parameter_directory;
+  std::filesystem::path kernel_path;
   double minimum_energy_eV = 1.0e15;
   double maximum_energy_eV = 1.0e24;
   std::size_t energy_nodes = 144;
@@ -43,8 +43,8 @@ void print_usage(std::ostream &stream) {
          "[options]\n"
          "options:\n"
          "  --data-dir DIR       canonical input directory (default: data)\n"
-         "  --parameter-dir DIR  Kelner-Aharonian parameter directory\n"
-         "                       (default: DATA/original/xsecs_kelner_2018)\n"
+         "  --kernel FILE        canonical production-kernel table\n"
+         "                       (default: DATA/kernels_photopion_kelner2008.txt)\n"
          "  --energy-min EV      minimum local proton energy (default: 1e15)\n"
          "  --energy-max EV      maximum local proton energy (default: 1e24)\n"
          "  --energy-nodes N     logarithmic proton-energy size (default: "
@@ -96,8 +96,8 @@ Options parse_options(int argc, char **argv) {
       options.output = value;
     } else if (option == "--data-dir") {
       options.data_directory = value;
-    } else if (option == "--parameter-dir") {
-      options.parameter_directory = value;
+    } else if (option == "--kernel") {
+      options.kernel_path = value;
     } else if (option == "--energy-min") {
       options.minimum_energy_eV = parse_double(value, "--energy-min");
     } else if (option == "--energy-max") {
@@ -142,9 +142,9 @@ Options parse_options(int argc, char **argv) {
     throw std::invalid_argument(
         "invalid photopion secondary-production generation settings");
   }
-  if (options.parameter_directory.empty()) {
-    options.parameter_directory =
-        options.data_directory / "original" / "xsecs_kelner_2018";
+  if (options.kernel_path.empty()) {
+    options.kernel_path =
+        options.data_directory / "kernels_photopion_kelner2008.txt";
   }
   return options;
 }
@@ -196,8 +196,8 @@ int main(int argc, char **argv) {
     const gnuprop::physics::TabulatedPhotonField dominguez(
         "EBL-Dominguez-2011-fiducial",
         options.data_directory / "ebl_Dominguez2011_fiducial.txt");
-    const gnuprop::physics::KelnerAharonian2008PhotoPionModel model(
-        options.parameter_directory);
+    const gnuprop::physics::TabulatedPhotoPionSecondaryModel model(
+        options.kernel_path);
     const gnuprop::physics::PhotoPionSecondaryProductionRates rates(
         model, {options.maximum_log_eta_step});
 
@@ -219,7 +219,7 @@ int main(int argc, char **argv) {
           "Kelner and Aharonian 2008, doi:10.1103/PhysRevD.78.034013"},
          {"kelner_aharonian_erratum",
           "Kelner and Aharonian 2010, doi:10.1103/PhysRevD.82.099901"},
-         {"parameter_directory", options.parameter_directory.string()},
+         {"kernel_table", options.kernel_path.string()},
          {"pion_mass_eV",
           numeric_string(gnuprop::physics::constants::neutral_pion_mass_eV)},
          {"cmb_source", "Fixsen 2009, doi:10.1088/0004-637X/707/2/916"},

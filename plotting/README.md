@@ -52,11 +52,12 @@ Each script takes `--table` (name or path), `-o/--output` (written under
 
 ## Photon-nucleon interactions
 
-`gamma-nucleon/` is a self-contained corner that generates photopion events with
-SOPHIA 2.0 through [chromo](https://github.com/impy-project/chromo), measures the
-mean inelasticity and its event-to-event spread, and tests
-`SophiaFitPhotoPionInelasticity` against them. It needs chromo on top of the
-requirements above; see [gamma-nucleon/README.md](gamma-nucleon/README.md).
+`gamma-nucleon/` is a self-contained corner that drives SOPHIA 2.0 through
+[chromo](https://github.com/impy-project/chromo). It generates both photopion
+tables under `data/` -- the cross sections from SOPHIA's own routine and the
+mean inelasticity from its events -- and verifies them against fresh runs. It
+needs chromo on top of the requirements above; see
+[gamma-nucleon/README.md](gamma-nucleon/README.md).
 
 ## Handy tables
 

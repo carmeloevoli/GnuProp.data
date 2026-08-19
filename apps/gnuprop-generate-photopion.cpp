@@ -2,7 +2,7 @@
 #include "gnuprop/physics/cmb_photon_field.hpp"
 #include "gnuprop/physics/photopion_continuous_losses.hpp"
 #include "gnuprop/physics/photopion_table.hpp"
-#include "gnuprop/physics/sophia_fit_inelasticity.hpp"
+#include "gnuprop/physics/sophia_tabulated_inelasticity.hpp"
 #include "gnuprop/physics/sophia_photopion.hpp"
 #include "gnuprop/physics/tabulated_photon_field.hpp"
 
@@ -117,12 +117,15 @@ int main(int argc, char** argv) {
     const auto options = parse_options(argc, argv);
     const auto cross_section_path =
         options.data_directory / "xsecs_photopion_sophia.txt";
+    const auto inelasticity_path =
+        options.data_directory / "inelasticity_photopion_sophia.txt";
     const auto ebl_path =
         options.data_directory / "ebl_Dominguez2011_fiducial.txt";
 
     const gnuprop::physics::SophiaPhotoPionCrossSection cross_section(
         cross_section_path);
-    const gnuprop::physics::SophiaFitPhotoPionInelasticity inelasticity;
+    const gnuprop::physics::SophiaTabulatedPhotoPionInelasticity
+        inelasticity(inelasticity_path);
     const gnuprop::physics::PhotoPionContinuousLosses losses(cross_section,
                                                               inelasticity);
     const gnuprop::physics::CmbPhotonField cmb;

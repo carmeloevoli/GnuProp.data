@@ -6,6 +6,7 @@
 #include "gnuprop/physics/photopion_secondary_production_table.hpp"
 #include "gnuprop/physics/photopion_secondary_production_table_reader.hpp"
 #include "gnuprop/physics/tabulated_photon_field.hpp"
+#include "gnuprop/physics/tabulated_photopion_secondary_model.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -187,4 +188,70 @@ void test_photopion_secondaries() {
             PhotoPionSecondary::gamma, "all-ebl", 1.0e20, 1.0e-4, 0.5));
       },
       "production consumer accepted an unknown photon-field component");
+}
+
+void test_tabulated_photopion_kernel() {
+  const KelnerAharonian2008PhotoPionModel analytic(kelner_parameter_path());
+  const TabulatedPhotoPionSecondaryModel tabulated(
+      data_path("kernels_photopion_kelner2008.txt"));
+  check(tabulated.id() ==
+            "tabulated-photopion-kernel-v1(Kelner-Aharonian-2008-erratum-2010)",
+        "the tabulated kernel lost its source-model attribution");
+
+  const auto &eta_nodes = tabulated.eta_nodes();
+  const auto &fraction_nodes = tabulated.energy_fraction_nodes();
+  check(eta_nodes.size() > 2 && fraction_nodes.size() > 2,
+        "the tabulated kernel grid is too small");
+  check(tabulated.integration_breakpoints_eta().size() == eta_nodes.size(),
+        "the tabulated kernel must expose every node as a breakpoint");
+
+  // On its own nodes the table is the analytic model, to the precision the
+  // file was written with.
+  for (const auto secondary :
+       {PhotoPionSecondary::gamma, PhotoPionSecondary::all_neutrinos}) {
+    for (std::size_t row = 1; row < eta_nodes.size(); row += 37) {
+      for (std::size_t column = 0; column < fraction_nodes.size();
+           column += 29) {
+        const auto expected = analytic.production_kernel_cm3_per_s(
+            secondary, eta_nodes[row], fraction_nodes[column]);
+        const auto actual = tabulated.production_kernel_cm3_per_s(
+            secondary, eta_nodes[row], fraction_nodes[column]);
+        if (expected > 0.0) {
+          check_relative(actual, expected, 1.0e-8,
+                         "the tabulated kernel disagrees with the model on a node");
+        } else {
+          check(actual == 0.0,
+                "the tabulated kernel is non-zero where the model vanishes");
+        }
+      }
+    }
+  }
+
+  // Below the tabulated range the kernel is on the Kelner-Aharonian plateau,
+  // so it must clamp rather than fall to zero.
+  const auto eta = eta_nodes[eta_nodes.size() / 2];
+  const auto plateau = tabulated.production_kernel_cm3_per_s(
+      PhotoPionSecondary::gamma, eta, fraction_nodes.front());
+  check(plateau > 0.0, "the tabulated kernel plateau is not positive");
+  check(tabulated.production_kernel_cm3_per_s(PhotoPionSecondary::gamma, eta,
+                                              1.0e-8) == plateau,
+        "the tabulated kernel must clamp below its energy-fraction domain");
+  check_relative(
+      analytic.production_kernel_cm3_per_s(PhotoPionSecondary::gamma, eta,
+                                           1.0e-8),
+      plateau, 1.0e-8,
+      "the clamped plateau does not match the analytic kernel");
+
+  check(tabulated.production_kernel_cm3_per_s(
+            PhotoPionSecondary::gamma, 0.5 * eta_nodes.front(), 0.01) == 0.0,
+        "the tabulated kernel must vanish below its eta domain");
+  check(tabulated.production_kernel_cm3_per_s(
+            PhotoPionSecondary::gamma, 2.0 * eta_nodes.back(), 0.01) == 0.0,
+        "the tabulated kernel must vanish above its eta domain");
+  check_throws<std::invalid_argument>(
+      [&tabulated, eta] {
+        static_cast<void>(tabulated.production_kernel_cm3_per_s(
+            PhotoPionSecondary::muon_neutrino, eta, 0.01));
+      },
+      "the tabulated kernel accepted a primitive channel it cannot store");
 }

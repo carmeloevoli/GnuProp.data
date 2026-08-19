@@ -13,8 +13,8 @@ The first production path provides:
 - unchanged Domínguez et al. and Saldana-Lopez et al. source tables under
   `data/original/`, with separate model-specific C++ converters to the
   canonical physical-density representation;
-- SOPHIA proton and neutron cross sections in one regenerable table, and a
-  separately replaceable SOPHIA-fit mean-inelasticity model;
+- SOPHIA proton and neutron cross sections and mean inelasticities, both
+  measured tables regenerated from SOPHIA itself rather than fitted;
 - proton and neutron photopion continuous-loss table generation;
 - Kelner-Aharonian photopion gamma and flavour-summed neutrino production
   tables, including the published erratum and separate CMB/fiducial-EBL
@@ -46,6 +46,15 @@ modifying the author data:
 build/gnuprop-convert-saldana2021 \
   --source-dir data/original/ebl_saldana_2021 \
   --output build/ebl-saldana2021-fiducial.txt
+```
+
+Convert the Kelner-Aharonian photopion parameters into the canonical
+two-channel production kernel, gamma rays and flavour-summed neutrinos:
+
+```sh
+build/gnuprop-convert-kelner2008 \
+  --source-dir data/original/xsecs_kelner_2018 \
+  --output data/kernels_photopion_kelner2008.txt
 ```
 
 The Domínguez et al. fiducial table has its own parser and converter:

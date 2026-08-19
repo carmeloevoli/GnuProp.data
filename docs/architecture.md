@@ -10,7 +10,7 @@ GnuProp.data separates four responsibilities that should evolve independently:
    other models should follow the same pattern.
 3. **Physics inputs** implement small interfaces such as `PhotonField`,
    `PhotoPionCrossSection`, and `PhotoPionInelasticity`. The analytic CMB,
-   tabulated EBL, SOPHIA cross section, and SOPHIA-fit inelasticity are separate
+   tabulated EBL, SOPHIA cross section, and SOPHIA-measured inelasticity are separate
    modules. Gamma-gamma attenuation likewise separates cosmology,
    Breit-Wheeler cross section, photon field, and line-of-sight integration.
    Proton Bethe-Heitler losses separate the Chodorowski et al. loss kernel from

@@ -39,9 +39,28 @@ evolving in redshift.
   [chromo](https://github.com/impy-project/chromo) by
   `plotting/gamma-nucleon/generate_cross_sections.py`, so its provenance does
   not depend on a conversion script.
-- Mean inelasticity uses `SophiaFitPhotoPionInelasticity`, a smooth fit to the
-  mean inelasticities measured in dedicated SOPHIA simulations performed by
-  the project author.
+- Mean inelasticity uses `SophiaTabulatedPhotoPionInelasticity`, which reads
+  `data/inelasticity_photopion_sophia.txt`. The table is measured directly from
+  SOPHIA events rather than fitted; `kappa` is the fraction of the nucleon's
+  energy lost in one interaction, in the frame where the nucleon is
+  ultra-relativistic:
+
+  ```text
+  kappa = 1 - (E - p_z)_leading / (E - p_z)_nucleon
+  ```
+
+  The leading particle is the final-state baryon with baryon number `+1` and the
+  largest `E - p_z`. Hyperons are decayed first: their lab decay length at these
+  Lorentz factors is around `1e-9 Mpc`, so the particle that carries on is the
+  daughter nucleon, not the hyperon. Interpolation is linear in `eps'`, clamped
+  to the end values outside the tabulated domain, which spans the cross
+  section's own domain so a clamped value only ever multiplies a vanishing cross
+  section. SOPHIA is run on protons because chromo cannot generate
+  photon-neutron events, and the same curve is used for both nucleons.
+
+  The table replaces a four-parameter fit, `SophiaFitPhotoPionInelasticity`,
+  which was about 8% low at its plateau and 22% low near the Delta resonance
+  where a saturating power law has no freedom left.
 
 The outer integral is transformed to `ln(eps')` and evaluated with composite
 Simpson quadrature on every native cross-section interval. Cross section and
@@ -53,13 +72,16 @@ Cross section and inelasticity are independent constructor dependencies:
 
 ```cpp
 SophiaPhotoPionCrossSection cross_section(cross_section_path);
-SophiaFitPhotoPionInelasticity inelasticity;
+SophiaTabulatedPhotoPionInelasticity inelasticity(inelasticity_path);
 PhotoPionContinuousLosses losses(cross_section, inelasticity);
 ```
 
 An alternative inelasticity only needs to implement `PhotoPionInelasticity`;
 the SOPHIA cross section, integration algorithm, and table schema do not need
-to change.
+to change. Both tables are regenerated from SOPHIA through
+[chromo](https://github.com/impy-project/chromo) by
+`plotting/gamma-nucleon/generate_cross_sections.py` and
+`plotting/gamma-nucleon/generate_inelasticity.py`.
 
 ## Table schema
 

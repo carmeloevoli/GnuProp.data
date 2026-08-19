@@ -1,14 +1,18 @@
 # Photon-nucleon interactions: SOPHIA through chromo
 
-Routines that generate photopion events with SOPHIA 2.0 through
-[chromo](https://github.com/impy-project/chromo), measure the mean
-inelasticity, and test `SophiaFitPhotoPionInelasticity`
-(`src/sophia_fit_inelasticity.cpp`) against it.
+Routines that drive SOPHIA 2.0 through
+[chromo](https://github.com/impy-project/chromo) to produce, and then verify,
+the two photopion inputs under `data/`:
 
-The fit is the one piece of the photopion loss calculation that is not derived
-from an archived table: it is a smooth curve through inelasticities measured in
-SOPHIA runs. This directory reproduces that measurement so the curve can be
-checked rather than trusted.
+| Table | Generator | How |
+| --- | --- | --- |
+| `xsecs_photopion_sophia.txt` | `generate_cross_sections.py` | SOPHIA's own cross-section routine, deterministic |
+| `inelasticity_photopion_sophia.txt` | `generate_inelasticity.py` | measured from SOPHIA events |
+
+Neither is fitted. The inelasticity table replaced a four-parameter curve,
+`SophiaFitPhotoPionInelasticity`, which was the last piece of photopion physics
+in this project that was neither archived author data nor derived from a
+generator; the numbers that motivated the replacement are below.
 
 ## What is measured
 
@@ -29,7 +33,7 @@ light-cone components, exactly in the limit:
 kappa = 1 - (E - p_z)_leading / (E - p_z)_nucleon
 ```
 
-so no boost has to be applied. `./test_sophia_fit.py --boost-check` re-derives
+so no boost has to be applied. `./test_inelasticity_table.py --boost-check` re-derives
 the same average through explicit boosts at `Gamma = 10^2, 10^4, 10^6` and
 confirms the `1/Gamma^2` convergence, rather than taking the identity on trust.
 
@@ -79,84 +83,64 @@ a run with the same `--jobs`, `--seed`, and grid reproduces the table exactly.
 ## Use
 
 ```sh
-# measure: 40 energies from threshold to 10^6 GeV, 20k events each (~4 min)
-./measure_inelasticity.py
+# regenerate the two data tables
+./generate_cross_sections.py                                  # seconds
+./generate_inelasticity.py --points-per-decade 40 --events 100000 --jobs 12
 
-# more samples: split the grid across processes (12M events in ~6 min on 10 cores)
+# check the inelasticity table against fresh events
+./test_inelasticity_table.py
+./test_inelasticity_table.py --boost-check
+
+# exploratory scan, both leading-particle definitions and percentiles
 ./measure_inelasticity.py --nodes 60 --events 200000 --jobs 12
 
-# test the shipped fit against that measurement
-./test_sophia_fit.py
-./test_sophia_fit.py --tolerance 0.10 --leading nucleon
-./test_sophia_fit.py --boost-check          # also verify the kinematics
-
-# figure: measurement, fit, and their ratio
+# figure
 ./plot_inelasticity.py
 ```
 
 `measure_inelasticity.py` writes `measurements/sophia-inelasticity-proton.txt`,
-an aligned text table with its generator, seed, event count, and the definition
-above in the header. `test_sophia_fit.py` and `plot_inelasticity.py` read it, so
-the slow step runs once.
+an aligned text table carrying its generator, seed, event count, percentiles,
+and the definition above. `plot_inelasticity.py` reads it as an independent
+cross-check of the production table, so the slow step runs once.
 
 | File | Purpose |
 | --- | --- |
 | `sophia_inelasticity.py` | the generator wrapper, the light-cone inelasticity, and the measurement table format |
 | `sophia_cross_section.py` | SOPHIA's cross-section routine, its threshold, and the shared grid |
-| `gnuprop_fit.py` | the shipped fit, with its constants parsed out of the C++ source |
-| `measure_inelasticity.py` | scan a grid of rest-frame photon energies |
 | `generate_cross_sections.py` | regenerate `data/xsecs_photopion_sophia.txt` |
-| `test_sophia_fit.py` | source, shape, agreement, and kinematics checks |
-| `plot_inelasticity.py` | the comparison figure |
+| `generate_inelasticity.py` | regenerate `data/inelasticity_photopion_sophia.txt` |
+| `measure_inelasticity.py` | exploratory scans, with percentiles and both leading-particle definitions |
+| `test_inelasticity_table.py` | table, provenance, reproducibility, and kinematics checks |
+| `plot_inelasticity.py` | the table, its spread, and a consistency check |
 
-## What the comparison currently shows
+## Why the fit was replaced
 
-From the scan in `measurements/` (proton, 60 energies from 0.15 GeV to
-10^6 GeV, 200000 events each -- 12 million interactions, chromo 0.10.1,
-seed 12345, `--jobs 12`):
+A scan at 60 energies from 0.15 GeV to 10^6 GeV with 200000 events each -- 12
+million interactions, standard error on each mean under 0.2% -- put the old fit
+8.8% out in rms and 22.0% out at worst, at `eps' = 0.74 GeV` where the Delta
+resonance hands over to multi-pion production and a saturating power law has no
+freedom left. Its plateau of `0.47` sat 7.7% above the measured `0.437`.
 
-| | leading baryon | leading nucleon |
-| --- | --- | --- |
-| rms deviation of the fit | 10.1% | 7.4% |
-| largest deviation | 22.0% at `eps' = 0.74 GeV` | same point |
-| deviation at the top of the grid | +9.9% | +1.6% |
+None of that was statistical: the same numbers came out of an earlier scan with
+fifteen times fewer events. Tabulating the measurement removes the whole
+discrepancy, and costs one text file.
 
-Three things stand out, and none of them is statistical: at 200000 events per
-point the standard error of the mean is about 0.15%, and the same numbers came
-out of an earlier scan with fifteen times fewer events.
+The single-interaction distribution behind those means is wide and left-skewed.
+Half its 16-84 percentile range, over its median, runs from `0.22` just above
+threshold to a peak of `0.73` at `eps' = 0.44 GeV`, settling around `0.62` above
+`10 GeV`, where the band spans `0.10` to `0.70`. The continuous-loss treatment
+averages over that distribution by construction; the width is what a stochastic
+treatment would have to sample. Above `100 GeV` the mean is `0.437` while the
+median is `0.48`, because a long tail of near-elastic interactions pulls the
+mean down -- and the mean is what belongs in `-(1/E) dE/dt`.
 
-- **The plateau matches the leading-*nucleon* convention.** The fit's `0.47`
-  sits about 10% above SOPHIA's leading-baryon inelasticity above `10 GeV`, and
-  within about 1% of the leading-nucleon one. That is a strong hint about which
-  definition the original fit was made with.
-- **The fit undershoots between 0.3 and 1.2 GeV** by 12% to 21%, where the
-  Delta resonance hands over to multi-pion production. A four-parameter smooth
-  curve has no freedom left for that structure.
-- **SOPHIA has a step at `sqrt(s) = 2 GeV`**, its own boundary between the
-  resonance treatment and multi-pion production. A finer scan
-  (`--min-energy 0.9 --max-energy 4 --nodes 16`) resolves it: the mean rises to
-  `0.351` at `1.48 GeV`, drops to `0.308` at `1.63 GeV`, and recovers to `0.350`
-  by `1.99 GeV`. No smooth fit can follow that, and it is worth knowing it is a
-  generator artefact rather than a feature of the data.
-
-The single-interaction distribution is wide and left-skewed. Half its 16-84
-percentile range, over its median, runs from `0.22` just above threshold to a
-peak of `0.73` at `eps' = 0.44 GeV`, settling at about `0.62` above `10 GeV`,
-where the band spans `0.10` to `0.70`. The continuous-loss treatment averages
-over that distribution by construction; the width is what a stochastic treatment
-would have to sample.
-
-The skew matters for reading the figure. Above `100 GeV` the leading-baryon
-inelasticity has a mean of `0.426` but a median of `0.473`, because a long tail
-of near-elastic interactions pulls the mean down. **The fit's plateau of `0.47`
-sits on the median, not the mean** -- which, together with its agreement with
-the leading-*nucleon* mean of `0.450`, narrows down how the original fit was
-made. Whether a continuous-loss table should use the mean is a separate
-question: the mean is what belongs in `-(1/E) dE/dt`.
-
-The default `--tolerance 0.30` is a regression guard set above the deviations
-above, not a statement that 30% is good enough. Tighten it with `--tolerance` to
-see where the fit stops holding.
+SOPHIA also has a step at `sqrt(s) = 2 GeV`, its own boundary between the
+resonance treatment and multi-pion production: a finer scan resolves the mean
+rising to `0.351` at `1.48 GeV`, dropping to `0.308` at `1.63 GeV`, and
+recovering by `1.99 GeV`. It survives in the table, but it does not matter much:
+that band carries at most 12.5% of the loss integrand, at `E = 10^21 eV`, and
+even there removing the step shifts `beta` by 0.8%. Below `3e20 eV` it is
+0.01% or less.
 
 ## The cross-section table
 
@@ -206,12 +190,3 @@ stored. Two things came out of the comparison:
   conversion, and with it that class of bug.
 - **The legacy `phi` column was `int ds' (s' - m^2) sigma(s')`**, the
   Berezinsky-Gazizov integral, in `GeV^4 mb`. Nothing read it; it is gone.
-
-## Keeping the fit and its mirror honest
-
-`gnuprop_fit.py` does not hold a copy of the four fit constants. It parses
-`normalization`, `scale_eV`, `low_energy_power`, and `transition_shape` out of
-`src/sophia_fit_inelasticity.cpp`, so a change to the model is picked up with no
-edit here. The closed form itself is mirrored, which is the one duplicated
-thing, so `read_fit_parameters` also checks that the source still contains the
-expression it assumes and raises `FitSourceError` if it does not.

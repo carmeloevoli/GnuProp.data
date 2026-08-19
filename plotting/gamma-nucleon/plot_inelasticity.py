@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Compare the shipped inelasticity fit with SOPHIA run through chromo.
+"""Plot the tabulated photopion inelasticity and the spread behind it.
 
-Top panel: the measured mean inelasticity against the rest-frame photon energy,
-with the fit from `src/sophia_fit_inelasticity.cpp` on top and a band spanning
-the 16th to 84th percentile of the sampled distribution.  Percentiles rather
+Top panel: `data/inelasticity_photopion_sophia.txt`, the table GnuProp.data
+reads, drawn over an independent coarser scan and a band spanning the 16th to
+84th percentile of the sampled distribution.  Percentiles rather
 than `mean +- sigma`: the single-interaction inelasticity is bounded in [0, 1]
 and skewed, so a symmetric band overstates its lower edge by a long way -- at
 1 TeV it starts at 0.15 where the 16th percentile is 0.09.  The two
@@ -15,7 +15,9 @@ range, absolute and divided by the median.  This is the spread SOPHIA samples,
 not the uncertainty on the mean, which stays under two parts per thousand at
 the default event count.
 
-Bottom panel: the relative deviation of the fit from the measured mean.
+Bottom panel: the table against that independent scan. It is a consistency
+check, not a model comparison -- both come from SOPHIA, so any structure here
+is statistics or grid resolution.
 """
 
 from __future__ import annotations
@@ -31,11 +33,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from gnuprop_data.style import savefig, set_axes, use_style
-from gnuprop_fit import mean_inelasticity, read_fit_parameters
 from sophia_inelasticity import GeV, read_measurements
 
 MEASUREMENTS = Path(__file__).resolve().parent / "measurements"
 FIGURES = Path(__file__).resolve().parent / "figures"
+TABLE = Path(__file__).resolve().parents[2] / "data" / "inelasticity_photopion_sophia.txt"
 
 PROTON_MASS_GeV = 0.93827208816
 # SOPHIA hands over from its resonance treatment to multi-pion production at
@@ -82,12 +84,15 @@ def main(argv=None) -> int:
 
     table, metadata = read_measurements(path)
     has_spread = "kappa_baryon_p16" in table.dtype.names
-    parameters = read_fit_parameters()
     use_style(usetex=False if arguments.no_usetex else None)
 
+    if not TABLE.exists():
+        print(f"plot_inelasticity: no table at {TABLE}", file=sys.stderr)
+        return 1
+    curve, tabulated, _ = np.loadtxt(
+        TABLE, delimiter=",", comments="#", unpack=True
+    )
     energy = table["rest_frame_photon_energy_eV"] / GeV
-    curve = np.geomspace(energy[0], energy[-1], 512)
-    fit = mean_inelasticity(curve * GeV, parameters)
 
     # The project style sheet turns tight_layout on, which would undo the zero
     # gap between the two stacked panels.
@@ -139,9 +144,9 @@ def main(argv=None) -> int:
             linestyle="none",
             label=f"SOPHIA, leading {leading}",
         )
-    axes[0].plot(curve, fit, "-", color="tab:red", label=parameters.model_id)
-    axes[0].axhline(
-        parameters.plateau, color="tab:gray", lw=1.2, ls=":", zorder=0
+    axes[0].plot(
+        curve, tabulated, "-", color="tab:red", lw=2.5,
+        label="SOPHIA-tabulated-inelasticity-v1",
     )
     for axis in axes:
         axis.axvline(TRANSITION_GeV, color="tab:gray", lw=1.2, ls="--", zorder=0)
@@ -157,7 +162,7 @@ def main(argv=None) -> int:
         "",
         r"$\kappa$",
         yscale="linear",
-        xlim=(energy[0], energy[-1]),
+        xlim=(curve[0], curve[-1]),
         ylim=(0.0, 0.80),
     )
     axes[0].legend(
@@ -204,7 +209,7 @@ def main(argv=None) -> int:
             "",
             r"spread",
             yscale="linear",
-            xlim=(energy[0], energy[-1]),
+            xlim=(curve[0], curve[-1]),
             ylim=(0.0, 0.95),
         )
         axes[1].legend(fontsize=14, loc="lower right", ncol=2)
@@ -226,9 +231,10 @@ def main(argv=None) -> int:
         ("nucleon", "tab:green", "s"),
     ):
         measured = table[f"kappa_{leading}"]
+        interpolated = np.interp(energy, curve, tabulated)
         axes[2].errorbar(
             energy,
-            100.0 * (mean_inelasticity(energy * GeV, parameters) / measured - 1.0),
+            100.0 * (interpolated / measured - 1.0),
             yerr=100.0 * table[f"kappa_{leading}_error"] / measured,
             fmt=marker,
             color=color,
@@ -238,16 +244,16 @@ def main(argv=None) -> int:
             linestyle="none",
         )
     axes[2].axhline(0.0, color="tab:red", lw=2.0, zorder=0)
-    for level in (-10.0, 10.0):
+    for level in (-2.0, 2.0):
         axes[2].axhline(level, color="tab:gray", lw=1.0, ls=":", zorder=0)
     set_axes(
         axes[2],
         r"$\epsilon^\prime$ [GeV]",
-        r"fit$/$SOPHIA $-1$ [\%]" if plt.rcParams["text.usetex"]
-        else "fit/SOPHIA - 1 [%]",
+        r"table$/$scan $-1$ [\%]" if plt.rcParams["text.usetex"]
+        else "table/scan - 1 [%]",
         yscale="linear",
-        xlim=(energy[0], energy[-1]),
-        ylim=(-32.0, 32.0),
+        xlim=(curve[0], curve[-1]),
+        ylim=(-9.0, 9.0),
     )
 
     savefig(figure, FIGURES / arguments.output)

@@ -27,6 +27,7 @@ add_library(gnuprop_data
   src/gamma_gamma_optical_depth_table_reader.cpp
   src/photopion_continuous_losses.cpp
   src/photopion_loss_table.cpp
+  src/photopion_kernel_conversion.cpp
   src/photopion_secondary_model.cpp
   src/kelner_aharonian_2008_photopion.cpp
   src/photopion_secondary_production.cpp
@@ -36,11 +37,12 @@ add_library(gnuprop_data
   src/proton_pair_production_losses.cpp
   src/proton_pair_production_loss_table.cpp
   src/proton_pair_production_table.cpp
-  src/sophia_fit_inelasticity.cpp
   src/sophia_photopion.cpp
+  src/sophia_tabulated_inelasticity.cpp
   src/saldana_2021_ebl.cpp
   src/table.cpp
   src/tabulated_photon_field.cpp
+  src/tabulated_photopion_secondary_model.cpp
   src/text_input.cpp
 )
 add_library(GnuProp::data ALIAS gnuprop_data)
@@ -86,10 +88,14 @@ if(GNUPROP_BUILD_TOOLS)
   add_executable(gnuprop-convert-saldana2021
     apps/gnuprop-convert-saldana2021.cpp)
   target_link_libraries(gnuprop-convert-saldana2021 PRIVATE GnuProp::data)
+  add_executable(gnuprop-convert-kelner2008
+    apps/gnuprop-convert-kelner2008.cpp)
+  target_link_libraries(gnuprop-convert-kelner2008 PRIVATE GnuProp::data)
   install(TARGETS gnuprop-table-info gnuprop-generate-photopion
                   gnuprop-generate-photopion-secondaries
                   gnuprop-generate-optical-depth gnuprop-generate-pair-production
                   gnuprop-convert-dominguez2011 gnuprop-convert-saldana2021
+                  gnuprop-convert-kelner2008
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
@@ -175,6 +181,13 @@ if(BUILD_TESTING)
         --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/data/original/ebl_dominguez_2011
         --output ${CMAKE_CURRENT_BINARY_DIR}/ebl-dominguez2011-fiducial.txt
     )
+    add_test(NAME gnuprop_convert_kelner2008_smoke
+      COMMAND gnuprop-convert-kelner2008
+        --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/data/original/xsecs_kelner_2018
+        --eta-nodes 20
+        --x-nodes 20
+        --output ${CMAKE_CURRENT_BINARY_DIR}/photopion-kernels-kelner2008.txt
+    )
     add_test(NAME gnuprop_generate_optical_depth_smoke
       COMMAND gnuprop-generate-optical-depth
         --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
@@ -225,6 +238,7 @@ install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES
   data/ebl_Dominguez2011_fiducial.txt
   data/ebl_Saldana2021_fiducial.txt
+  data/inelasticity_photopion_sophia.txt
   data/xsecs_photopion_sophia.txt
   DESTINATION ${CMAKE_INSTALL_DATADIR}/GnuPropData
 )

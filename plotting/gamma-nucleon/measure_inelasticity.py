@@ -3,7 +3,7 @@
 
 Scans a logarithmic grid of rest-frame photon energies and writes the averaged
 inelasticity to a text table under `measurements/`, which
-`test_sophia_fit.py` and `plot_inelasticity.py` then read.
+`plot_inelasticity.py` then reads.
 
     ./measure_inelasticity.py                       # proton, the default grid
     ./measure_inelasticity.py --events 50000        # tighter error bars

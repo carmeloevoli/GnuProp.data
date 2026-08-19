@@ -28,7 +28,27 @@ It has unit `s^-1` and appears under `dE_p/E_p` in the secondary source term.
 This is an inclusive differential production kernel, not a total interaction
 rate or a cross section by itself.
 
-`KelnerAharonian2008PhotoPionModel` loads the seven primitive parameter sets:
+The generator does not read the author parameter files. They are converted once
+by `gnuprop-convert-kelner2008` into `data/kernels_photopion_kelner2008.txt`,
+which holds `Phi` itself for two channels -- gamma rays and the flavour sum --
+and `TabulatedPhotoPionSecondaryModel` reads that. The four neutrino channels
+have different fit parameters *and* different kinematic limits, so they can only
+be combined after evaluation; a summed parameter row does not exist.
+
+Two conventions the tabulated form has to preserve:
+
+- `Phi` is zero outside the tabulated `eta` range;
+- below the tabulated `x` range `Phi` is constant, the plateau at `x < x'_-`,
+  so the reader clamps to the first column instead of returning zero.
+
+The `eta` grid carries every breakpoint the fit has, so each kink lands on a
+node, and the reader reports those nodes as its integration breakpoints. Against
+the analytic model the tabulated kernel reproduces the production rates to a
+rate-weighted 0.005--0.017%, and to better than 1.1% anywhere the rate is within
+two decades of its peak.
+
+`KelnerAharonian2008PhotoPionModel`, which the converter still uses, loads the
+seven primitive parameter sets:
 gamma, electron, positron, electron neutrino, electron antineutrino, muon
 neutrino, and muon antineutrino. The v1 table writes gamma and the sum
 `nu_e+anti_nu_e+nu_mu+anti_nu_mu`, matching the two production channels used by

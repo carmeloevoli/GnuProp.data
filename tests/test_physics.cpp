@@ -5,7 +5,7 @@
 #include "gnuprop/physics/photopion_continuous_losses.hpp"
 #include "gnuprop/physics/photopion_loss_table.hpp"
 #include "gnuprop/physics/photopion_table.hpp"
-#include "gnuprop/physics/sophia_fit_inelasticity.hpp"
+#include "gnuprop/physics/sophia_tabulated_inelasticity.hpp"
 #include "gnuprop/physics/sophia_photopion.hpp"
 #include "gnuprop/physics/tabulated_photon_field.hpp"
 
@@ -86,10 +86,23 @@ void test_physics() {
             0.0,
         "last cross-section node was dropped");
 
-  const SophiaFitPhotoPionInelasticity inelasticity;
+  const SophiaTabulatedPhotoPionInelasticity inelasticity(
+      data_path("inelasticity_photopion_sophia.txt"));
+  check(inelasticity.id() == "SOPHIA-tabulated-inelasticity-v1",
+        "unexpected inelasticity model identifier");
+  const auto &kappa_nodes = inelasticity.rest_frame_energy_nodes();
+  check(kappa_nodes.front() <= proton_nodes.front() &&
+            kappa_nodes.back() >= proton_nodes.back(),
+        "the inelasticity table must cover the cross-section domain");
   const auto kappa = inelasticity.mean_inelasticity(Nucleon::proton, 6.0e9);
-  check(kappa > 0.0 && kappa < 0.47,
+  check(kappa > 0.3 && kappa < 0.5,
         "photopion inelasticity is outside its physical range");
+  check(inelasticity.mean_inelasticity(Nucleon::proton, 1.0e6) ==
+            inelasticity.mean_inelasticity(Nucleon::neutron, 1.0e6),
+        "the tabulated inelasticity must not depend on the projectile");
+  check(inelasticity.mean_inelasticity(Nucleon::proton, 1.0e3) ==
+            inelasticity.mean_inelasticity(Nucleon::proton, kappa_nodes.front()),
+        "the inelasticity must clamp below its tabulated domain");
 
   const PhotoPionContinuousLosses losses(cross_section, inelasticity);
   const auto gamma = 1.0e11;
@@ -106,9 +119,9 @@ void test_physics() {
       losses.fractional_loss_rate(Nucleon::proton, gamma_at_1e20_eV, 0.0, cmb);
   const auto reference_ebl_rate =
       losses.fractional_loss_rate(Nucleon::proton, gamma_at_1e20_eV, 0.0, ebl);
-  check_relative(reference_cmb_rate, 5.3960500881220021e-17, 2.0e-10,
+  check_relative(reference_cmb_rate, 5.758950373716339e-17, 2.0e-10,
                  "CMB loss-rate regression changed");
-  check_relative(reference_ebl_rate, 2.3978281704465032e-18, 2.0e-10,
+  check_relative(reference_ebl_rate, 2.8180288125037423e-18, 2.0e-10,
                  "EBL loss-rate regression changed");
 
   const auto table = make_photopion_continuous_loss_table(
