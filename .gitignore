@@ -1,0 +1,13 @@
+/build*/
+/.cache/
+compile_commands.json
+*.gpd
+.DS_Store
+
+# Reference publications stay local. Only the arXiv preprints are tracked; the
+# publisher versions are paywalled and this repository has a public remote.
+# library/README.md carries every checksum, so provenance does not depend on
+# redistributing the files.
+library/*.pdf
+!library/Dominguez+11_1007.1459v4.pdf
+!library/Saldana+21_2012.03035v2.pdf

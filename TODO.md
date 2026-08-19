@@ -1,0 +1,5 @@
+- photopion: compute inelasticity in a table and use it in GPD
+- convert xsecs_KA in a conveniewnt format and add to data/ (as done for EBL) so gnuprop-convert-KA2018.cpp
+- add Mucke+ in README
+- remove legacy residuals
+- COMMIT

@@ -1,0 +1,46 @@
+# Domínguez et al. (2011) original tables
+
+This directory archives the author-provided supplementary material for:
+
+A. Domínguez et al., *Extragalactic background light inferred from AEGIS
+galaxy-SED-type fractions*, MNRAS 410 (2011) 2556,
+doi:10.1111/j.1365-2966.2010.17631.x, arXiv:1007.1459.
+
+Official data page: http://side.iaa.es/EBL/
+
+Original download endpoints use the base
+`http://side.iaa.es/EBL/files/` and the filenames:
+
+- `ebl_dominguez11.out`
+- `ebl_lower_uncertainties_dominguez11.out`
+- `ebl_upper_uncertainties_dominguez11.out`
+- `tau_dominguez11.out`
+- `tau_lower_uncertainties_dominguez11.out`
+- `tau_upper_uncertainties_dominguez11.out`
+
+The archived files are unchanged apart from their descriptive local names.
+Their SHA-256 checksums are:
+
+| File | SHA-256 |
+| --- | --- |
+| `ebl_dominguez2011_fiducial.txt` | `376fc451e1c5e934c373b063c4b3b55251143db8718f64e5b0bd751ba4810a5e` |
+| `ebl_dominguez2011_lower.txt` | `f3394b495f0c3ea35df19fcc6e5234a4b5c6b0d1299604e6ece8aac88c2bae3e` |
+| `ebl_dominguez2011_upper.txt` | `4c4ce826b6e5bf60228bef1b137f25d061b628a0f837498d3a6628d419a11d8d` |
+| `tau_dominguez2011_fiducial.txt` | `7acdd7e47bf1536cf0ea646a2dc4cf354b796511db27fa2d9811dbfd767e79d4` |
+| `tau_dominguez2011_lower.txt` | `a452b3fdd3a762fa7f890b644f42584439148a64e0097962930756c8df8627ca` |
+| `tau_dominguez2011_upper.txt` | `79d07d6cf0ca81e79cbb8b9b596a880d2de94203cd35f9d30a3631dd09973298` |
+
+The test suite verifies these checksums. Only the fiducial intensity table is a
+photon-field converter input. The fiducial optical-depth table supplies
+independent reference values for attenuation tests; lower and upper tables are
+retained only for provenance at present.
+
+From the repository root:
+
+```sh
+build/gnuprop-convert-dominguez2011 \
+  --source-dir data/original/ebl_dominguez_2011 \
+  --output build/ebl-dominguez2011-fiducial.txt
+```
+
+See `docs/ebl-conversion.md` for the physical conversion and canonical schema.

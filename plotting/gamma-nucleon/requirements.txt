@@ -1,0 +1,12 @@
+# The measurement needs the chromo bindings; the fit comparison and the figure
+# need what plotting/ already needs.
+#
+#   https://github.com/impy-project/chromo
+#
+# chromo ships compiled Fortran generators, so prefer its wheels:
+#   python3 -m pip install chromo
+# and check that `python3 -c "from chromo.models import Sophia20"` works before
+# running measure_inelasticity.py.
+chromo>=0.10
+numpy>=1.20
+matplotlib>=3.5

@@ -1,0 +1,43 @@
+Kelner-Aharonian photopion secondary-production parameters
+==========================================================
+
+These comma-separated files encode the fitted parameters of Tables I--III in:
+
+S. R. Kelner and F. A. Aharonian, "Energy spectra of gamma rays, electrons,
+and neutrinos produced at proton-photon interactions in the very high energy
+regime," Phys. Rev. D 78, 034013 (2008).
+https://doi.org/10.1103/PhysRevD.78.034013
+
+The implementation also follows the published erratum:
+
+S. R. Kelner and F. A. Aharonian, Phys. Rev. D 82, 099901(E) (2010).
+https://doi.org/10.1103/PhysRevD.82.099901
+
+Each row contains:
+
+  rho = eta/eta_0, s, delta, B [cm^3 s^-1]
+
+where eta=4 epsilon E_p/m_p^2 and eta_0=2(m_pi/m_p)+(m_pi/m_p)^2.  The
+historical filenames say KA2018, but the model and source publication are from
+2008; the filenames are preserved so the supplied data remain traceable and
+compatible with the existing GnuProp input names.
+
+The files already contain the erratum's corrected electron normalization
+B(rho=10)=4.78e-16 cm^3 s^-1.  The other erratum correction, the lower
+kinematic boundary x'_-=x_min/2 for electrons and electron antineutrinos, is
+implemented in code rather than stored in these parameter rows.
+
+GnuProp.data linearly interpolates s and delta in ln(rho), logarithmically
+interpolates B in ln(rho), includes both tabulated endpoints, and returns zero
+outside each channel's tabulated rho range.
+
+SHA-256
+-------
+
+  9d29009b6304dfb6fdc4f1653bacbe9e3e681afa90a331dba438e8635331f2d5  xsecs_KA2018_antiNuElectron.txt
+  4bd57ee957abb610d7203c8bb50a36e068138762cdbed00a1c3369c333d2f31e  xsecs_KA2018_antiNuMu.txt
+  221ab1c10b9e23409b330b48340eaef767b7f328abcbfab15bcdb1c9ed99bc28  xsecs_KA2018_electron.txt
+  50a79400b7837facd38145332b8fdcea47d9ac4db6f14a71e881e07acdc5d9d2  xsecs_KA2018_gamma.txt
+  ca34c98f840c151fb169042782c624fc7c3156255f154982795f7ec5d85f4731  xsecs_KA2018_nuElectron.txt
+  d6188b732c6bd80e3d4dcb6de09e80ab8c7de7b76f0c76d4bc42881a7eb11cd1  xsecs_KA2018_nuMu.txt
+  1175f079bede09ad6ece95f7770f144de1eb3b391b7cbf342e0747ed8c7514b2  xsecs_KA2018_positron.txt

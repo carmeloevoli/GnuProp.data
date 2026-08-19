@@ -1,0 +1,53 @@
+# Saldana-Lopez et al. (2021) original tables
+
+This directory archives the author-provided supplementary material for:
+
+A. Saldana-Lopez et al., *An observational determination of the evolving
+extragalactic background light from the multiwavelength HST/CANDELS survey in
+the Fermi and CTA era*, MNRAS 507 (2021) 5144,
+doi:10.1093/mnras/stab2393, arXiv:2012.03035.
+
+Official supplementary-material page:
+https://www.ucm.es/blazars/ebl
+
+Original download endpoints:
+
+- `ebl_saldana2021_fiducial.txt`:
+  https://www.ucm.es/blazars/file/ebl_saldana21_comoving
+- `ebl_saldana2021_uncertainties.txt`:
+  https://www.ucm.es/blazars/file/eblerr_saldana21_comoving
+- `tau_saldana2021_fiducial.txt`:
+  https://www.ucm.es/blazars/file/tau_saldana-lopez21
+- `tau_saldana2021_lower.txt`:
+  https://www.ucm.es/blazars/file/tau_low_saldana-lopez21
+- `tau_saldana2021_upper.txt`:
+  https://www.ucm.es/blazars/file/tau_high_saldana-lopez21
+
+The data files are kept unchanged. Their SHA-256 checksums are:
+
+| File | SHA-256 |
+| --- | --- |
+| `ebl_saldana2021_fiducial.txt` | `c390d424f9f28817bb5f3ce3817165d0a676e1c5c0dbeb0d5113a0dbd11f4dd1` |
+| `ebl_saldana2021_uncertainties.txt` | `5318e9448b822774d4e3ed7f5486d8f4867b1b9ba0ca22303bb4b31e470b3a1c` |
+| `tau_saldana2021_fiducial.txt` | `db465aa558db33fa0ab0390a8e3ed3ec4a3ab3192ab0311e178dacbe5b96dad9` |
+| `tau_saldana2021_lower.txt` | `ce1d3ceb11ca65b334820ffc3fb284b641ff7ec6bb65b3951868bcebaa1dc04f` |
+| `tau_saldana2021_upper.txt` | `6d7d6982beba557a307d4e40f0206df3c252218815f408d12bd517b9b62cb660` |
+
+The test suite verifies these checksums and fails if an archived source file is
+modified.
+
+The EBL intensity files are converted by the model-specific C++ module, not
+edited in place. From the repository root:
+
+```sh
+build/gnuprop-convert-saldana2021 \
+  --source-dir data/original/ebl_saldana_2021 \
+  --output build/ebl-saldana2021-fiducial.txt
+```
+
+Only the fiducial intensity table is accepted by the converter at present. The
+fiducial optical-depth table supplies independent reference values for
+attenuation tests. Uncertainty, lower, and upper files remain provenance-only.
+
+See `docs/ebl-conversion.md` for units, density conventions, and the canonical
+output schema.

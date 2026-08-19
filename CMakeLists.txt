@@ -1,0 +1,253 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(
+  GnuPropData
+  VERSION 0.1.0
+  DESCRIPTION "Reproducible interaction tables for high-energy particle propagation"
+  LANGUAGES CXX
+)
+
+include(CTest)
+include(CMakePackageConfigHelpers)
+include(GNUInstallDirs)
+
+option(GNUPROP_BUILD_TOOLS "Build GnuProp.data command-line tools" ON)
+option(GNUPROP_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+
+add_library(gnuprop_data
+  src/binary_table.cpp
+  src/breit_wheeler.cpp
+  src/chodorowski_1992_pair_production.cpp
+  src/cmb_photon_field.cpp
+  src/cosmology.cpp
+  src/dominguez_2011_ebl.cpp
+  src/ebl_conversion.cpp
+  src/gamma_gamma_optical_depth.cpp
+  src/gamma_gamma_optical_depth_table.cpp
+  src/gamma_gamma_optical_depth_table_reader.cpp
+  src/photopion_continuous_losses.cpp
+  src/photopion_loss_table.cpp
+  src/photopion_secondary_model.cpp
+  src/kelner_aharonian_2008_photopion.cpp
+  src/photopion_secondary_production.cpp
+  src/photopion_secondary_production_table.cpp
+  src/photopion_secondary_production_table_reader.cpp
+  src/photopion_table.cpp
+  src/proton_pair_production_losses.cpp
+  src/proton_pair_production_loss_table.cpp
+  src/proton_pair_production_table.cpp
+  src/sophia_fit_inelasticity.cpp
+  src/sophia_photopion.cpp
+  src/saldana_2021_ebl.cpp
+  src/table.cpp
+  src/tabulated_photon_field.cpp
+  src/text_input.cpp
+)
+add_library(GnuProp::data ALIAS gnuprop_data)
+set_target_properties(gnuprop_data PROPERTIES EXPORT_NAME data)
+
+target_compile_features(gnuprop_data PUBLIC cxx_std_17)
+target_include_directories(gnuprop_data
+  PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+  target_compile_options(gnuprop_data PRIVATE -Wall -Wextra -Wpedantic)
+  if(GNUPROP_WARNINGS_AS_ERRORS)
+    target_compile_options(gnuprop_data PRIVATE -Werror)
+  endif()
+elseif(MSVC)
+  target_compile_options(gnuprop_data PRIVATE /W4)
+  if(GNUPROP_WARNINGS_AS_ERRORS)
+    target_compile_options(gnuprop_data PRIVATE /WX)
+  endif()
+endif()
+
+if(GNUPROP_BUILD_TOOLS)
+  add_executable(gnuprop-table-info apps/gnuprop-table-info.cpp)
+  target_link_libraries(gnuprop-table-info PRIVATE GnuProp::data)
+  add_executable(gnuprop-generate-photopion apps/gnuprop-generate-photopion.cpp)
+  target_link_libraries(gnuprop-generate-photopion PRIVATE GnuProp::data)
+  add_executable(gnuprop-generate-photopion-secondaries
+    apps/gnuprop-generate-photopion-secondaries.cpp)
+  target_link_libraries(gnuprop-generate-photopion-secondaries
+    PRIVATE GnuProp::data)
+  add_executable(gnuprop-generate-optical-depth
+    apps/gnuprop-generate-optical-depth.cpp)
+  target_link_libraries(gnuprop-generate-optical-depth PRIVATE GnuProp::data)
+  add_executable(gnuprop-generate-pair-production
+    apps/gnuprop-generate-pair-production.cpp)
+  target_link_libraries(gnuprop-generate-pair-production PRIVATE GnuProp::data)
+  add_executable(gnuprop-convert-dominguez2011
+    apps/gnuprop-convert-dominguez2011.cpp)
+  target_link_libraries(gnuprop-convert-dominguez2011 PRIVATE GnuProp::data)
+  add_executable(gnuprop-convert-saldana2021
+    apps/gnuprop-convert-saldana2021.cpp)
+  target_link_libraries(gnuprop-convert-saldana2021 PRIVATE GnuProp::data)
+  install(TARGETS gnuprop-table-info gnuprop-generate-photopion
+                  gnuprop-generate-photopion-secondaries
+                  gnuprop-generate-optical-depth gnuprop-generate-pair-production
+                  gnuprop-convert-dominguez2011 gnuprop-convert-saldana2021
+          RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+if(BUILD_TESTING)
+  add_executable(gnuprop_data_tests
+    tests/test_binary_table.cpp
+    tests/test_ebl_conversion.cpp
+    tests/test_gamma_gamma.cpp
+    tests/test_main.cpp
+    tests/test_pair_production.cpp
+    tests/test_photopion_secondaries.cpp
+    tests/test_physics.cpp
+    tests/test_table.cpp
+  )
+  target_link_libraries(gnuprop_data_tests PRIVATE GnuProp::data)
+  target_compile_definitions(gnuprop_data_tests PRIVATE
+    GNUPROP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    GNUPROP_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    GNUPROP_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+  )
+  add_test(NAME gnuprop_data_tests COMMAND gnuprop_data_tests)
+  add_test(NAME gnuprop_verify_ebl_sources
+    COMMAND ${CMAKE_COMMAND}
+      -DGNUPROP_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_ebl_sources.cmake
+  )
+  add_test(NAME gnuprop_verify_reference_publications
+    COMMAND ${CMAKE_COMMAND}
+      -DGNUPROP_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_reference_publications.cmake
+  )
+  add_test(NAME gnuprop_verify_kelner_parameters
+    COMMAND ${CMAKE_COMMAND}
+      -DGNUPROP_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_kelner_parameters.cmake
+  )
+  if(GNUPROP_BUILD_TOOLS)
+    add_test(NAME gnuprop_generate_photopion_smoke
+      COMMAND gnuprop-generate-photopion
+        --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
+        --energy-min 1e19
+        --energy-max 1e20
+        --energy-nodes 3
+        --output ${CMAKE_CURRENT_BINARY_DIR}/photopion-smoke.gpd
+    )
+    add_test(NAME gnuprop_inspect_photopion_smoke
+      COMMAND gnuprop-table-info
+        ${CMAKE_CURRENT_BINARY_DIR}/photopion-smoke.gpd
+    )
+    add_test(NAME gnuprop_generate_photopion_secondaries_smoke
+      COMMAND gnuprop-generate-photopion-secondaries
+        --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
+        --energy-min 1e19
+        --energy-max 1e20
+        --energy-nodes 2
+        --x-min 1e-5
+        --x-max 1e-3
+        --x-nodes 2
+        --redshift-max 0.1
+        --redshift-nodes 2
+        --output ${CMAKE_CURRENT_BINARY_DIR}/photopion-secondaries-smoke.gpd
+    )
+    add_test(NAME gnuprop_inspect_photopion_secondaries_smoke
+      COMMAND gnuprop-table-info
+        ${CMAKE_CURRENT_BINARY_DIR}/photopion-secondaries-smoke.gpd
+    )
+    set_tests_properties(gnuprop_inspect_photopion_secondaries_smoke PROPERTIES
+      DEPENDS gnuprop_generate_photopion_secondaries_smoke
+      PASS_REGULAR_EXPRESSION
+        "schema: photopion-secondary-production-rate-v1"
+    )
+    set_tests_properties(gnuprop_inspect_photopion_smoke PROPERTIES
+      DEPENDS gnuprop_generate_photopion_smoke
+      PASS_REGULAR_EXPRESSION "schema: photopion-continuous-loss-v1"
+    )
+    add_test(NAME gnuprop_convert_saldana2021_smoke
+      COMMAND gnuprop-convert-saldana2021
+        --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/data/original/ebl_saldana_2021
+        --output ${CMAKE_CURRENT_BINARY_DIR}/ebl-saldana2021-fiducial.txt
+    )
+    add_test(NAME gnuprop_convert_dominguez2011_smoke
+      COMMAND gnuprop-convert-dominguez2011
+        --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/data/original/ebl_dominguez_2011
+        --output ${CMAKE_CURRENT_BINARY_DIR}/ebl-dominguez2011-fiducial.txt
+    )
+    add_test(NAME gnuprop_generate_optical_depth_smoke
+      COMMAND gnuprop-generate-optical-depth
+        --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
+        --energy-min 1e11
+        --energy-max 1e15
+        --energy-nodes 3
+        --redshift-max 0.1
+        --redshift-nodes 3
+        --output ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-optical-depth-smoke.gpd
+    )
+    add_test(NAME gnuprop_inspect_optical_depth_smoke
+      COMMAND gnuprop-table-info
+        ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-optical-depth-smoke.gpd
+    )
+    set_tests_properties(gnuprop_inspect_optical_depth_smoke PROPERTIES
+      DEPENDS gnuprop_generate_optical_depth_smoke
+      PASS_REGULAR_EXPRESSION "schema: gamma-gamma-optical-depth-v1"
+    )
+    add_test(NAME gnuprop_generate_pair_production_smoke
+      COMMAND gnuprop-generate-pair-production
+        --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
+        --energy-min 1e17
+        --energy-max 1e20
+        --energy-nodes 3
+        --redshift-max 0.1
+        --redshift-nodes 3
+        --output ${CMAKE_CURRENT_BINARY_DIR}/pair-production-smoke.gpd
+    )
+    add_test(NAME gnuprop_inspect_pair_production_smoke
+      COMMAND gnuprop-table-info
+        ${CMAKE_CURRENT_BINARY_DIR}/pair-production-smoke.gpd
+    )
+    set_tests_properties(gnuprop_inspect_pair_production_smoke PROPERTIES
+      DEPENDS gnuprop_generate_pair_production_smoke
+      PASS_REGULAR_EXPRESSION
+        "schema: proton-pair-production-continuous-loss-v1"
+    )
+  endif()
+endif()
+
+install(TARGETS gnuprop_data
+  EXPORT GnuPropDataTargets
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES
+  data/ebl_Dominguez2011_fiducial.txt
+  data/ebl_Saldana2021_fiducial.txt
+  data/xsecs_photopion_sophia.txt
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/GnuPropData
+)
+install(DIRECTORY data/original/
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/GnuPropData/original
+)
+install(EXPORT GnuPropDataTargets
+  FILE GnuPropDataTargets.cmake
+  NAMESPACE GnuProp::
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GnuPropData
+)
+configure_package_config_file(
+  cmake/GnuPropDataConfig.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}/GnuPropDataConfig.cmake
+  INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GnuPropData
+)
+write_basic_package_version_file(
+  ${CMAKE_CURRENT_BINARY_DIR}/GnuPropDataConfigVersion.cmake
+  VERSION ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion
+)
+install(FILES
+  ${CMAKE_CURRENT_BINARY_DIR}/GnuPropDataConfig.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}/GnuPropDataConfigVersion.cmake
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GnuPropData
+)

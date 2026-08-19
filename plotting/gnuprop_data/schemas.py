@@ -1,0 +1,433 @@
+"""Schema-aware views over GnuProp.data tables.
+
+Each class validates one physics schema (identifier, axis layout, field layout)
+and exposes the grid together with an interpolator that reproduces the
+corresponding C++ consumer-side reader.  Prose metadata conventions are left as
+plain metadata: the structural contract is what a plot depends on.
+
+The alternative EBL models are never combined.  ``*_total`` helpers take the
+model name explicitly and add it to the CMB component, which is the only
+combination the schemas allow.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Mapping, Tuple, Union
+
+import numpy as np
+
+from .binary import LINEAR, LOGARITHMIC, Table, read_table
+from .interp import GridInterpolator
+
+EBL_MODELS = ("saldana2021", "dominguez2011")
+
+EBL_LABELS = {
+    "cmb": "CMB",
+    "saldana2021": "EBL (Saldana-Lopez 2021)",
+    "dominguez2011": "EBL (Dominguez 2011)",
+    "ebl": "EBL",
+    "total": "total",
+}
+
+__all__ = [
+    "EBL_LABELS",
+    "EBL_MODELS",
+    "GammaGammaOpticalDepthTable",
+    "PhotoPionLossTable",
+    "PhotoPionSecondaryProductionTable",
+    "ProtonPairProductionLossTable",
+    "SchemaError",
+    "open_table",
+]
+
+
+class SchemaError(ValueError):
+    """Raised when a table does not match the schema a view requires."""
+
+
+class _TableView:
+    """Shared validation and accessors for a single physics schema."""
+
+    SCHEMA: str = ""
+    AXES: Tuple[Tuple[str, str, str], ...] = ()
+    FIELD_UNIT: str = ""
+
+    def __init__(self, table: Table) -> None:
+        if table.schema != self.SCHEMA:
+            found = table.schema or "no schema"
+            raise SchemaError(
+                f"expected a '{self.SCHEMA}' table, found '{found}'"
+            )
+        if len(table.axes) != len(self.AXES):
+            raise SchemaError(
+                f"'{self.SCHEMA}' requires {len(self.AXES)} axes, "
+                f"found {len(table.axes)}"
+            )
+        for axis, (name, unit, scale) in zip(table.axes, self.AXES):
+            if axis.name != name or axis.unit != unit or axis.scale != scale:
+                raise SchemaError(
+                    f"invalid axis in '{self.SCHEMA}' table: expected "
+                    f"'{name} [{unit}]' ({scale}), found "
+                    f"'{axis.name} [{axis.unit}]' ({axis.scale})"
+                )
+            if axis.size < 2:
+                raise SchemaError(f"axis '{name}' needs at least two nodes")
+        for name in self.field_names():
+            field = table.field(name)
+            if self.FIELD_UNIT and field.unit != self.FIELD_UNIT:
+                raise SchemaError(
+                    f"field '{name}' should carry unit '{self.FIELD_UNIT}', "
+                    f"found '{field.unit}'"
+                )
+
+        self._table = table
+        self._interpolator = GridInterpolator(
+            [axis.nodes for axis in table.axes],
+            [axis.is_logarithmic for axis in table.axes],
+            [axis.name for axis in table.axes],
+        )
+
+    @classmethod
+    def read(cls, path: Union[str, Path]) -> "_TableView":
+        """Read a ``.gpd`` file and validate it against this schema."""
+        return cls(read_table(path))
+
+    @classmethod
+    def field_names(cls) -> Tuple[str, ...]:
+        raise NotImplementedError
+
+    @property
+    def table(self) -> Table:
+        return self._table
+
+    @property
+    def metadata(self) -> Mapping[str, str]:
+        return self._table.metadata
+
+    @property
+    def shape(self) -> Tuple[int, ...]:
+        return self._table.shape
+
+    def describe(self) -> str:
+        return self._table.describe()
+
+    def _axis(self, index: int) -> np.ndarray:
+        return self._table.axes[index].nodes
+
+    def _grid(self, name: str) -> np.ndarray:
+        return self._table.values(name)
+
+    def interpolate(self, field: str, *coordinates) -> np.ndarray:
+        """Interpolate any field of this table, coordinates in axis order.
+
+        The named helpers below are the readable way in; this one is for
+        looping over fields without knowing the schema.
+        """
+        return self._interpolator(self._grid(field), *coordinates)
+
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} {self.SCHEMA} shape={self.shape}>"
+
+
+class PhotoPionLossTable(_TableView):
+    """``photopion-continuous-loss-v1``: nucleon photopion loss rates."""
+
+    SCHEMA = "photopion-continuous-loss-v1"
+    AXES = (
+        ("nucleon_energy", "eV", LOGARITHMIC),
+        ("redshift", "1", LINEAR),
+    )
+    FIELD_UNIT = "s^-1"
+    NUCLEONS = ("proton", "neutron")
+    COMPONENTS = ("cmb", "ebl", "total")
+
+    @classmethod
+    def field_names(cls) -> Tuple[str, ...]:
+        return tuple(
+            f"{nucleon}_beta_{component}"
+            for nucleon in cls.NUCLEONS
+            for component in cls.COMPONENTS
+        )
+
+    @property
+    def energy_eV(self) -> np.ndarray:
+        """The nucleon-energy axis."""
+        return self._axis(0)
+
+    @property
+    def redshift(self) -> np.ndarray:
+        return self._axis(1)
+
+    @staticmethod
+    def field_name(nucleon: str, component: str) -> str:
+        if nucleon not in PhotoPionLossTable.NUCLEONS:
+            raise SchemaError(f"unknown nucleon '{nucleon}'")
+        if component not in PhotoPionLossTable.COMPONENTS:
+            raise SchemaError(f"unknown photopion loss component '{component}'")
+        return f"{nucleon}_beta_{component}"
+
+    def grid(self, nucleon: str, component: str) -> np.ndarray:
+        """Tabulated ``beta`` [s^-1] indexed as ``(energy, redshift)``."""
+        return self._grid(self.field_name(nucleon, component))
+
+    def beta(self, nucleon: str, component: str, energy_eV, redshift) -> np.ndarray:
+        """Interpolated ``beta = -(1/E) dE/dt`` [s^-1] in local proper time."""
+        return self._interpolator(
+            self.grid(nucleon, component), energy_eV, redshift
+        )
+
+
+class ProtonPairProductionLossTable(_TableView):
+    """``proton-pair-production-continuous-loss-v1``: Bethe-Heitler losses."""
+
+    SCHEMA = "proton-pair-production-continuous-loss-v1"
+    AXES = (
+        ("proton_energy", "eV", LOGARITHMIC),
+        ("redshift", "1", LINEAR),
+    )
+    FIELD_UNIT = "s^-1"
+    COMPONENTS = ("cmb",) + EBL_MODELS
+
+    @classmethod
+    def field_names(cls) -> Tuple[str, ...]:
+        return tuple(f"proton_beta_{component}" for component in cls.COMPONENTS)
+
+    @property
+    def energy_eV(self) -> np.ndarray:
+        """The local total proton-energy axis."""
+        return self._axis(0)
+
+    @property
+    def redshift(self) -> np.ndarray:
+        return self._axis(1)
+
+    @classmethod
+    def field_name(cls, component: str) -> str:
+        if component not in cls.COMPONENTS:
+            raise SchemaError(
+                f"unknown pair-production component '{component}'; "
+                f"expected one of {', '.join(cls.COMPONENTS)}"
+            )
+        return f"proton_beta_{component}"
+
+    def grid(self, component: str) -> np.ndarray:
+        """Tabulated ``beta`` [s^-1] indexed as ``(energy, redshift)``."""
+        return self._grid(self.field_name(component))
+
+    def beta(self, component: str, energy_eV, redshift) -> np.ndarray:
+        """Interpolated ``beta_p = -(1/E_p) dE_p/dt`` [s^-1]."""
+        return self._interpolator(self.grid(component), energy_eV, redshift)
+
+    def beta_total(self, ebl_model: str, energy_eV, redshift) -> np.ndarray:
+        """CMB plus one EBL model; the two EBL models are never added."""
+        _require_ebl_model(ebl_model)
+        return self.beta("cmb", energy_eV, redshift) + self.beta(
+            ebl_model, energy_eV, redshift
+        )
+
+
+class GammaGammaOpticalDepthTable(_TableView):
+    """``gamma-gamma-optical-depth-v1``: line-of-sight gamma-ray attenuation."""
+
+    SCHEMA = "gamma-gamma-optical-depth-v1"
+    AXES = (
+        ("observed_gamma_energy", "eV", LOGARITHMIC),
+        ("source_redshift", "1", LINEAR),
+    )
+    FIELD_UNIT = "1"
+    COMPONENTS = ("cmb",) + EBL_MODELS
+
+    @classmethod
+    def field_names(cls) -> Tuple[str, ...]:
+        return tuple(f"tau_{component}" for component in cls.COMPONENTS)
+
+    @property
+    def energy_eV(self) -> np.ndarray:
+        """The observed gamma-ray energy axis, measured at ``z=0``."""
+        return self._axis(0)
+
+    @property
+    def redshift(self) -> np.ndarray:
+        """The source-redshift axis."""
+        return self._axis(1)
+
+    @classmethod
+    def field_name(cls, component: str) -> str:
+        if component not in cls.COMPONENTS:
+            raise SchemaError(
+                f"unknown gamma-gamma component '{component}'; "
+                f"expected one of {', '.join(cls.COMPONENTS)}"
+            )
+        return f"tau_{component}"
+
+    def grid(self, component: str) -> np.ndarray:
+        """Tabulated ``tau`` indexed as ``(observed energy, source redshift)``."""
+        return self._grid(self.field_name(component))
+
+    def tau(self, component: str, observed_energy_eV, source_redshift) -> np.ndarray:
+        """Interpolated optical depth of one component."""
+        return self._interpolator(
+            self.grid(component), observed_energy_eV, source_redshift
+        )
+
+    def tau_total(self, ebl_model: str, observed_energy_eV, source_redshift):
+        """CMB plus one EBL model; the two EBL models are never added."""
+        _require_ebl_model(ebl_model)
+        return self.tau("cmb", observed_energy_eV, source_redshift) + self.tau(
+            ebl_model, observed_energy_eV, source_redshift
+        )
+
+    def attenuation(self, ebl_model: str, observed_energy_eV, source_redshift):
+        """``exp(-tau)`` for the CMB plus one EBL model."""
+        return np.exp(
+            -np.asarray(
+                self.tau_total(ebl_model, observed_energy_eV, source_redshift)
+            )
+        )
+
+    def horizon_energy_eV(
+        self,
+        source_redshift,
+        ebl_model: str = "dominguez2011",
+        level: float = 1.0,
+        samples: int = 2048,
+    ) -> np.ndarray:
+        """Lowest observed energy at which ``tau`` reaches ``level``.
+
+        ``tau`` is not monotonic in energy once the CMB takes over from the
+        EBL, so the *lowest* crossing is reported and ``nan`` is returned when
+        the curve never reaches ``level`` inside the tabulated range.
+        """
+        _require_ebl_model(ebl_model)
+        energies = np.geomspace(self.energy_eV[0], self.energy_eV[-1], samples)
+        redshifts = np.atleast_1d(np.asarray(source_redshift, dtype=float))
+        result = np.full(redshifts.shape, np.nan)
+        for index, redshift in enumerate(redshifts.ravel()):
+            curve = np.asarray(self.tau_total(ebl_model, energies, redshift))
+            above = np.flatnonzero(curve >= level)
+            if above.size == 0 or above[0] == 0:
+                continue
+            upper = above[0]
+            lower = upper - 1
+            span = curve[upper] - curve[lower]
+            weight = 0.0 if span == 0.0 else (level - curve[lower]) / span
+            result.ravel()[index] = np.exp(
+                np.log(energies[lower])
+                + weight * np.log(energies[upper] / energies[lower])
+            )
+        if np.ndim(source_redshift) == 0:
+            return float(result.ravel()[0])
+        return result
+
+
+class PhotoPionSecondaryProductionTable(_TableView):
+    """``photopion-secondary-production-rate-v1``: gamma and neutrino yields."""
+
+    SCHEMA = "photopion-secondary-production-rate-v1"
+    AXES = (
+        ("redshift", "1", LINEAR),
+        ("secondary_energy_fraction", "1", LOGARITHMIC),
+        ("proton_energy", "eV", LOGARITHMIC),
+    )
+    FIELD_UNIT = "s^-1"
+    SECONDARIES = ("gamma", "neutrino")
+    COMPONENTS = ("cmb",) + EBL_MODELS
+
+    @classmethod
+    def field_names(cls) -> Tuple[str, ...]:
+        return tuple(
+            f"{secondary}_rate_{component}"
+            for secondary in cls.SECONDARIES
+            for component in cls.COMPONENTS
+        )
+
+    @property
+    def redshift(self) -> np.ndarray:
+        return self._axis(0)
+
+    @property
+    def energy_fraction(self) -> np.ndarray:
+        """``x = E_secondary / E_proton`` using local energies."""
+        return self._axis(1)
+
+    @property
+    def proton_energy_eV(self) -> np.ndarray:
+        """The local total proton-energy axis."""
+        return self._axis(2)
+
+    @classmethod
+    def field_name(cls, secondary: str, component: str) -> str:
+        if secondary not in cls.SECONDARIES:
+            raise SchemaError(
+                f"unknown secondary '{secondary}'; v1 tables store "
+                f"{' and '.join(cls.SECONDARIES)} rates"
+            )
+        if component not in cls.COMPONENTS:
+            raise SchemaError(
+                f"unknown photopion production component '{component}'"
+            )
+        return f"{secondary}_rate_{component}"
+
+    def grid(self, secondary: str, component: str) -> np.ndarray:
+        """Tabulated rate [s^-1] indexed as ``(redshift, x, proton energy)``."""
+        return self._grid(self.field_name(secondary, component))
+
+    def rate(
+        self,
+        secondary: str,
+        component: str,
+        proton_energy_eV,
+        energy_fraction,
+        redshift,
+    ) -> np.ndarray:
+        """Interpolated ``R(E_p, x, z)`` [s^-1] of local proper time."""
+        return self._interpolator(
+            self.grid(secondary, component),
+            redshift,
+            energy_fraction,
+            proton_energy_eV,
+        )
+
+    def rate_total(
+        self,
+        secondary: str,
+        ebl_model: str,
+        proton_energy_eV,
+        energy_fraction,
+        redshift,
+    ) -> np.ndarray:
+        """CMB plus one EBL model; the two EBL models are never added."""
+        _require_ebl_model(ebl_model)
+        return self.rate(
+            secondary, "cmb", proton_energy_eV, energy_fraction, redshift
+        ) + self.rate(
+            secondary, ebl_model, proton_energy_eV, energy_fraction, redshift
+        )
+
+
+_VIEWS = (
+    PhotoPionLossTable,
+    ProtonPairProductionLossTable,
+    GammaGammaOpticalDepthTable,
+    PhotoPionSecondaryProductionTable,
+)
+
+
+def _require_ebl_model(ebl_model: str) -> None:
+    if ebl_model not in EBL_MODELS:
+        raise SchemaError(
+            f"unknown EBL model '{ebl_model}'; expected one of "
+            f"{', '.join(EBL_MODELS)}"
+        )
+
+
+def open_table(path: Union[str, Path]) -> _TableView:
+    """Read a ``.gpd`` file and return the view matching its ``schema``."""
+    table = read_table(path)
+    for view in _VIEWS:
+        if table.schema == view.SCHEMA:
+            return view(table)
+    known = ", ".join(view.SCHEMA for view in _VIEWS)
+    found = table.schema or "none"
+    raise SchemaError(f"no view for schema '{found}'; known schemas: {known}")

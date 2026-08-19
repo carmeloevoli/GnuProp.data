@@ -1,0 +1,17 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../SimProp-beta"
+		},
+		{
+			"path": "../SimProp-plots"
+		},
+		{
+			"path": "../GnuProp"
+		}
+	],
+	"settings": {}
+}
