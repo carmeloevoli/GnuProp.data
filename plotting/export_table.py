@@ -29,7 +29,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 
 from gnuprop_data import extract, find_table, format_slice, read_table
 from gnuprop_data.exports import STYLES

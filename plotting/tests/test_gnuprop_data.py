@@ -1,6 +1,6 @@
 """Tests for the Python companion package.
 
-Run them from the ``python`` directory::
+Run them from the ``plotting`` directory::
 
     python -m unittest discover tests
 

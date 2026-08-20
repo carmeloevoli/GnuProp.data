@@ -4,16 +4,17 @@ Python routines that read the generated `.gpd` tables, draw them, and export
 slices as plain-text, CSV, Markdown, or LaTeX tables.
 
 Nothing here is a physics input. The C++ library owns the physics; this
-directory owns presentation. The reading and interpolation live in the
-`gnuprop_data` package under `../python`, which is the Python consumer interface
-in its own right -- see [consuming the tables](../docs/consuming-tables.md).
+directory owns presentation, and reproduces the C++ consumer-side interpolation
+so a figure shows what a propagation code actually sees. It is tooling for this
+repository: the supported way to consume the tables is the C++ readers, see
+[consuming the tables](../docs/consuming-tables.md).
 
 ## Requirements
 
 NumPy for reading and exporting; Matplotlib as well for the figures.
 
 ```sh
-python3 -m pip install ../python matplotlib
+python3 -m pip install -r requirements.txt
 ```
 
 The style sheet asks for LaTeX text rendering. When no `latex` binary is on

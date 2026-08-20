@@ -1,4 +1,3 @@
-# The plotting scripts import the consumer package from ../python.
-#   pip install ../python
+# The plotting scripts and the gnuprop_data package they import.
 numpy>=1.24
 matplotlib>=3.7

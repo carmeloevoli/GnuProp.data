@@ -4,8 +4,7 @@ compile_commands.json
 *.gpd
 .DS_Store
 
-# Python build artifacts, from `pip install ./python`
-python/build/
+# Python build artifacts
 *.egg-info/
 __pycache__/
 *.pyc
