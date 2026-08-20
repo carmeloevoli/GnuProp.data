@@ -1,3 +1,4 @@
-# Minimum versions the routines are developed against.
-numpy>=1.20
-matplotlib>=3.5
+# The plotting scripts import the consumer package from ../python.
+#   pip install ../python
+numpy>=1.24
+matplotlib>=3.7

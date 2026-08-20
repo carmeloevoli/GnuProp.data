@@ -150,7 +150,7 @@ on it. See [plotting/README.md](plotting/README.md).
 
 Release history is in [CHANGELOG.md](CHANGELOG.md).
 
-To use these tables from another C++17 code, see
+To use these tables from another code, in C++17 or in Python, see
 [consuming the tables](docs/consuming-tables.md).
 
 See [the architecture](docs/architecture.md),

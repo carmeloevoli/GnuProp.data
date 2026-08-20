@@ -1,4 +1,4 @@
-"""Grid interpolation matching the C++ consumer-side table readers.
+"""Grid interpolation for GnuProp.data tables.
 
 The C++ readers (``PhotoPionLossTable``, ``ProtonPairProductionLossTable``,
 ``GammaGammaOpticalDepthTable``, ``PhotoPionSecondaryProductionTable``) all use
@@ -15,7 +15,9 @@ from typing import Sequence, Tuple
 
 import numpy as np
 
-__all__ = ["GridInterpolator", "bracket"]
+__all__ = ["METHODS", "GridInterpolator", "bracket"]
+
+METHODS = ("linear", "cubic")
 
 
 def bracket(
@@ -51,6 +53,29 @@ def bracket(
     return lower, fraction
 
 
+def _cubic_stencil_is_positive(values: np.ndarray) -> np.ndarray:
+    """Cells whose whole 4-wide cubic stencil is positive, per axis.
+
+    A cubic stencil reaches one node further than the cell it sits in, so a
+    zero two nodes away still poisons a log-space spline. The mask is built
+    conservatively: a cell qualifies only if every node the stencil can touch is
+    positive.
+    """
+    usable = values > 0.0
+    for axis in range(values.ndim):
+        size = values.shape[axis]
+        window = np.ones(
+            tuple(size - 1 if a == axis else usable.shape[a]
+                  for a in range(values.ndim)),
+            dtype=bool,
+        )
+        for offset in (-1, 0, 1, 2):
+            index = np.clip(np.arange(size - 1) + offset, 0, size - 1)
+            window &= np.take(usable, index, axis=axis)
+        usable = window
+    return usable
+
+
 class GridInterpolator:
     """Multilinear interpolation over one table's axes.
 
@@ -65,6 +90,15 @@ class GridInterpolator:
     log_values
         Interpolate ``log(value)`` where all corners are positive.  Set to
         ``False`` for quantities that may legitimately be negative.
+    method
+        ``"linear"`` reproduces the C++ readers exactly and is the schema's
+        documented contract.  ``"cubic"`` fits a tensor-product cubic spline in
+        the same coordinates, which is far closer to the sampled function -- on
+        the shipped loss tables it cuts the median error by a factor of a few
+        hundred -- but it is not what a C++ consumer computes. Queries whose
+        cubic stencil touches a non-positive value fall back to ``"linear"``,
+        because a log-space spline cannot cross a zero and a raw-space one rings
+        into negative rates beside a threshold.
     """
 
     def __init__(
@@ -73,17 +107,57 @@ class GridInterpolator:
         logarithmic: Sequence[bool],
         names: Sequence[str] = (),
         log_values: bool = True,
+        method: str = "linear",
     ) -> None:
         self._nodes = [np.asarray(item, dtype=float) for item in nodes]
         self._logarithmic = list(logarithmic)
         self._names = list(names) or [f"axis {i}" for i in range(len(self._nodes))]
         self._log_values = log_values
+        if method not in METHODS:
+            raise ValueError(
+                f"unknown interpolation method '{method}'; expected one of "
+                + ", ".join(METHODS)
+            )
+        self._method = method
+        self._usable = None
         if len(self._logarithmic) != len(self._nodes):
             raise ValueError("one scale flag is required per axis")
 
     @property
     def rank(self) -> int:
         return len(self._nodes)
+
+    @property
+    def method(self) -> str:
+        return self._method
+
+    def _cubic_weights(self, axis: int, values: np.ndarray):
+        """Local four-point Lagrange weights and their stencil indices.
+
+        A cubic through four surrounding nodes is exact for any cubic in the
+        interpolation coordinate, so on a log-log axis it reproduces a power law
+        exactly -- which is what these tables mostly are. It is local, so unlike
+        a global spline it cannot ring far from where it is evaluated. Near an
+        edge the stencil slides inward rather than being clipped, which would
+        repeat a node and divide by zero.
+        """
+        nodes = self._nodes[axis]
+        coordinate = np.log(nodes) if self._logarithmic[axis] else nodes
+        query = np.log(values) if self._logarithmic[axis] else np.asarray(values)
+
+        cell = np.searchsorted(nodes, values, side="right") - 1
+        start = np.clip(cell - 1, 0, nodes.size - 4)
+        indices = start[..., None] + np.arange(4)
+        support = coordinate[indices]
+
+        weights = np.ones(indices.shape, dtype=float)
+        for j in range(4):
+            for k in range(4):
+                if j != k:
+                    weights[..., j] *= (query - support[..., k]) / (
+                        support[..., j] - support[..., k]
+                    )
+        return indices, weights
 
     def __call__(self, grid: np.ndarray, *points) -> np.ndarray:
         if len(points) != self.rank:
@@ -126,4 +200,33 @@ class GridInterpolator:
         safe = np.where(corners > 0.0, corners, 1.0)
         logarithmic_result = np.exp(np.sum(weights * np.log(safe), axis=0))
         result = np.where(positive, logarithmic_result, np.maximum(linear, 0.0))
+
+        if self._method == "cubic" and all(n.size >= 4 for n in self._nodes):
+            if self._usable is None:
+                self._usable = _cubic_stencil_is_positive(grid)
+            # Fall back to the linear rule wherever the cubic stencil would
+            # reach a non-positive node: a log-space cubic cannot cross a zero.
+            take = self._usable[tuple(lowers)]
+            if np.any(take):
+                stencils, weights = [], []
+                for axis in range(self.rank):
+                    index, weight = self._cubic_weights(
+                        axis, np.broadcast_to(arrays[axis], shape)
+                    )
+                    stencils.append(index)
+                    weights.append(weight)
+
+                total = np.zeros(shape, dtype=float)
+                safe = np.where(grid > 0.0, grid, 1.0)
+                for offsets in itertools.product(range(4), repeat=self.rank):
+                    weight = np.ones(shape, dtype=float)
+                    for axis, offset in enumerate(offsets):
+                        weight = weight * weights[axis][..., offset]
+                    node = tuple(
+                        stencils[axis][..., offset]
+                        for axis, offset in enumerate(offsets)
+                    )
+                    total = total + weight * np.log(safe[node])
+                result = np.where(take, np.maximum(np.exp(total), 0.0), result)
+
         return float(result) if scalar else result

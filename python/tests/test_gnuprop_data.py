@@ -1,6 +1,6 @@
 """Tests for the Python companion package.
 
-Run them from the ``plotting`` directory::
+Run them from the ``python`` directory::
 
     python -m unittest discover tests
 
@@ -22,6 +22,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+
 from gnuprop_data import (  # noqa: E402
     BinaryTableError,
     PhotoPionLossTable,
@@ -33,7 +34,7 @@ from gnuprop_data import (  # noqa: E402
     read_table,
 )
 from gnuprop_data.binary import LINEAR, LOGARITHMIC, MAGIC  # noqa: E402
-from gnuprop_data.interp import GridInterpolator  # noqa: E402
+from gnuprop_data.interp import METHODS, GridInterpolator  # noqa: E402
 from gnuprop_data.paths import SEARCH_DIRECTORIES  # noqa: E402
 
 SCALE_CODES = {LINEAR: 0, LOGARITHMIC: 1}
@@ -361,3 +362,69 @@ class GeneratedTableTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CubicInterpolationTest(unittest.TestCase):
+    """The cubic mode has to beat linear without breaking the zero contract."""
+
+    NODES = np.geomspace(1.0, 1.0e4, 40)
+
+    def interpolator(self, method):
+        return GridInterpolator([self.NODES], [True], ["energy"], method=method)
+
+    def test_reproduces_a_power_law_exactly(self):
+        # A power law is a straight line in log-log, so both methods are exact.
+        query = np.geomspace(1.05, 9.0e3, 400)
+        for method in METHODS:
+            values = self.interpolator(method)(self.NODES**-2.5, query)
+            np.testing.assert_allclose(values, query**-2.5, rtol=1.0e-12)
+
+    def test_beats_linear_on_curvature(self):
+        # log(y) quadratic in log(x): a cubic stencil captures it exactly, a
+        # linear one cannot.
+        grid = np.exp(-0.35 * np.log(self.NODES) ** 2)
+        query = np.geomspace(1.05, 9.0e3, 400)
+        expected = np.exp(-0.35 * np.log(query) ** 2)
+        linear = np.abs(self.interpolator("linear")(grid, query) / expected - 1.0)
+        cubic = np.abs(self.interpolator("cubic")(grid, query) / expected - 1.0)
+        self.assertGreater(linear.max(), 1.0e-3)
+        self.assertLess(cubic.max(), 1.0e-12)
+
+    def test_never_rings_negative_across_a_threshold(self):
+        grid = np.where(self.NODES < 100.0, 0.0, self.NODES**-2.5)
+        values = self.interpolator("cubic")(grid, np.geomspace(1.05, 9.0e3, 2000))
+        self.assertTrue(np.all(values >= 0.0))
+        self.assertTrue(np.all(np.isfinite(values)))
+
+    def test_falls_back_to_linear_beside_a_zero(self):
+        grid = np.where(self.NODES < 100.0, 0.0, self.NODES**-2.5)
+        # A point in the first cell above the threshold has zeros in its cubic
+        # stencil, so both methods must agree there.
+        first = np.flatnonzero(grid > 0.0)[0]
+        query = np.sqrt(self.NODES[first] * self.NODES[first + 1])
+        self.assertAlmostEqual(
+            self.interpolator("cubic")(grid, query),
+            self.interpolator("linear")(grid, query),
+            places=15,
+        )
+
+    def test_rejects_an_unknown_method(self):
+        with self.assertRaises(ValueError):
+            GridInterpolator([self.NODES], [True], ["energy"], method="quadratic")
+
+    def test_schema_views_expose_the_method(self):
+        directory = Path(__file__).with_name("_scratch")
+        directory.mkdir(exist_ok=True)
+        path = directory / "photopion.gpd"
+        path.write_bytes(photopion_bytes())
+        try:
+            for method in METHODS:
+                view = PhotoPionLossTable.read(path, method=method)
+                self.assertEqual(view.method, method)
+                self.assertTrue(
+                    np.isfinite(view.beta("proton", "total", 5.0e18, 0.0))
+                )
+        finally:
+            path.unlink()
+            if not any(directory.iterdir()):
+                directory.rmdir()

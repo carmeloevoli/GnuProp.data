@@ -53,7 +53,7 @@ class _TableView:
     AXES: Tuple[Tuple[str, str, str], ...] = ()
     FIELD_UNIT: str = ""
 
-    def __init__(self, table: Table) -> None:
+    def __init__(self, table: Table, method: str = "linear") -> None:
         if table.schema != self.SCHEMA:
             found = table.schema or "no schema"
             raise SchemaError(
@@ -86,12 +86,19 @@ class _TableView:
             [axis.nodes for axis in table.axes],
             [axis.is_logarithmic for axis in table.axes],
             [axis.name for axis in table.axes],
+            method=method,
         )
 
     @classmethod
-    def read(cls, path: Union[str, Path]) -> "_TableView":
-        """Read a ``.gpd`` file and validate it against this schema."""
-        return cls(read_table(path))
+    def read(cls, path: Union[str, Path], method: str = "linear") -> "_TableView":
+        """Read a ``.gpd`` file and validate it against this schema.
+
+        ``method="linear"`` reproduces the C++ readers exactly. ``"cubic"`` is
+        several hundred times closer to the sampled function; see
+        ``docs/consuming-tables.md`` for the measured difference and for when
+        the two matter.
+        """
+        return cls(read_table(path), method=method)
 
     @classmethod
     def field_names(cls) -> Tuple[str, ...]:
@@ -104,6 +111,11 @@ class _TableView:
     @property
     def metadata(self) -> Mapping[str, str]:
         return self._table.metadata
+
+    @property
+    def method(self) -> str:
+        """The interpolation in use, ``"linear"`` or ``"cubic"``."""
+        return self._interpolator.method
 
     @property
     def shape(self) -> Tuple[int, ...]:
@@ -422,12 +434,12 @@ def _require_ebl_model(ebl_model: str) -> None:
         )
 
 
-def open_table(path: Union[str, Path]) -> _TableView:
+def open_table(path: Union[str, Path], method: str = "linear") -> _TableView:
     """Read a ``.gpd`` file and return the view matching its ``schema``."""
     table = read_table(path)
     for view in _VIEWS:
         if table.schema == view.SCHEMA:
-            return view(table)
+            return view(table, method=method)
     known = ", ".join(view.SCHEMA for view in _VIEWS)
     found = table.schema or "none"
     raise SchemaError(f"no view for schema '{found}'; known schemas: {known}")

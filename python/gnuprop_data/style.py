@@ -10,7 +10,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 
 STYLE_SHEET = Path(__file__).with_name("gnuprop.mplstyle")
-FIGURE_DIRECTORY = Path(__file__).resolve().parents[1] / "figures"
+from .paths import FIGURE_DIRECTORY
 
 __all__ = ["FIGURE_DIRECTORY", "STYLE_SHEET", "savefig", "set_axes", "use_style"]
 

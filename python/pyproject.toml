@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gnuprop-data"
+version = "0.2.0"
+description = "Read and interpolate GnuProp.data interaction tables"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Carmelo Evoli", email = "carmelo.evoli@gssi.it" }]
+# numpy only. The cubic interpolation is a local Lagrange stencil rather than a
+# scipy spline, so a consumer takes on no interpolation dependency.
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+plots = ["matplotlib>=3.7"]
+
+[tool.setuptools.packages.find]
+include = ["gnuprop_data*"]
+
+[tool.setuptools.package-data]
+gnuprop_data = ["*.mplstyle"]

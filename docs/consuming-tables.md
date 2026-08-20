@@ -1,9 +1,55 @@
-# Consuming the tables from another C++ code
+# Consuming the tables from another code
 
-GnuProp.data is meant to be linked, not parsed. The binary format is documented
-in [binary-format.md](binary-format.md), but a propagation code should never
-need it: each schema has a reader that validates the file and interpolates it
-the way the schema intends.
+GnuProp.data is meant to be linked or imported, not parsed. The binary format is
+documented in [binary-format.md](binary-format.md), but a propagation code
+should never need it: each schema has a reader, in C++ and in Python, that
+validates the file and interpolates it the way the schema intends.
+
+## Python
+
+```sh
+pip install path/to/GnuProp.data/python
+```
+
+```python
+from gnuprop_data import open_table
+
+losses = open_table("photopion-continuous-loss.gpd", method="cubic")
+beta = losses.beta("proton", "total", 1.0e20, 0.0)          # s^-1
+
+tau = open_table("gamma-gamma-optical-depth.gpd", method="cubic")
+attenuation = tau.attenuation("dominguez2011", 1.0e12, 0.5)  # exp(-tau)
+```
+
+`numpy` is the only dependency, and every accessor takes arrays as well as
+scalars. The package exposes the same four schemas as C++, plus `read_table`
+for the raw grid and `gnuprop_data.exports` for text dumps.
+
+### Which interpolation
+
+`method="linear"` is the default and reproduces the C++ readers exactly, so a
+Python and a C++ consumer agree to round-off. `method="cubic"` fits a local
+four-point Lagrange stencil in the same coordinates. Against tables generated at
+ten times the node density, on the shipped grids:
+
+| Table | linear median | cubic median | linear 95th | cubic 95th |
+| --- | --- | --- | --- | --- |
+| photopion continuous loss | 0.050% | 0.0002% | 0.77% | 0.024% |
+| proton pair production | 0.017% | 0.00001% | 4.34% | 0.010% |
+
+Cubic is not a different convention, it is a better estimate of the same
+function: the stencil is exact for anything cubic in the interpolation
+coordinate, so it reproduces a power law in log-log to round-off, and the tables
+are mostly power laws. Use it unless you need to match a C++ consumer number for
+number.
+
+Two guarantees hold in both modes. Values never go negative, and a query whose
+cubic stencil would reach a non-positive node falls back to the linear rule --
+a log-space cubic cannot cross a zero, and a raw-space one rings into negative
+rates beside a threshold. That fallback is why the *worst-case* error at a
+threshold is the same in both modes.
+
+## C++
 
 ## Linking
 
@@ -81,8 +127,8 @@ own interpolation agrees almost everywhere and is badly wrong exactly where the
 answer matters. Linking the reader is what keeps the convention attached to the
 data.
 
-If a text dump is needed anyway -- for a plot, a note, or a code that cannot
-link C++ -- `plotting/export_table.py` writes any slice as aligned text, CSV,
-Markdown, or LaTeX, with the schema, units, and pinned axes in the header. Treat
-it as a view of a table, not as the interface: whoever reads it has to implement
-the interpolation above.
+If a text dump is needed anyway -- for a plot, a note, or a code that can
+neither link C++ nor import Python -- `plotting/export_table.py` writes any
+slice as aligned text, CSV, Markdown, or LaTeX, with the schema, units, and
+pinned axes in the header. Treat it as a view of a table, not as the interface:
+whoever reads it has to implement the interpolation above.

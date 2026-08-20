@@ -4,13 +4,7 @@
 			"path": "."
 		},
 		{
-			"path": "../SimProp-beta"
-		},
-		{
-			"path": "../SimProp-plots"
-		},
-		{
-			"path": "../GnuProp"
+			"path": "../BRAVE"
 		}
 	],
 	"settings": {}

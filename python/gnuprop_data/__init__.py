@@ -35,7 +35,12 @@ from .schemas import (
 )
 from .textio import read_photon_field, read_sophia_cross_section
 
-__version__ = "0.1.0"
+try:  # keep one source of truth: pyproject when installed, a default otherwise
+    from importlib.metadata import PackageNotFoundError, version
+
+    __version__ = version("gnuprop-data")
+except (ImportError, PackageNotFoundError):  # running from a source checkout
+    __version__ = "0.2.0"
 
 __all__ = [
     "Axis",

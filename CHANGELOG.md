@@ -23,6 +23,17 @@ schema change is always named here explicitly.
 
 ### Added
 
+- A Python consumer interface. `gnuprop_data` moves from `plotting/` to
+  `python/` with a `pyproject.toml`, so a code like BRAVE can `pip install` it;
+  numpy is the only dependency, and its tests move with it.
+- `method="cubic"` on every schema reader, a local four-point Lagrange stencil
+  in the schema's own interpolation coordinates. Against tables generated at ten
+  times the node density it cuts the median error on the loss tables from 0.050%
+  to 0.0002% and from 0.017% to 0.00001%, because the stencil is exact for a
+  power law in log-log and the tables are mostly power laws. `"linear"` remains
+  the default and still reproduces the C++ readers exactly. Queries whose
+  stencil would reach a non-positive node fall back to linear, so neither mode
+  can ring negative across a threshold.
 - `docs/consuming-tables.md`, the entry point for an external C++17 code:
   `find_package(GnuPropData)`, one reader per schema, and the two conventions
   worth stating out loud -- interpolation throws outside the tabulated domain
