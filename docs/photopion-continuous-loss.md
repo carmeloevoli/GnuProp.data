@@ -29,12 +29,15 @@ evolving in redshift.
   A model-specific converter for the original Saldana-Lopez et al. (2021)
   tables is also available; see [EBL conversion](ebl-conversion.md). The
   photopion generator can use its canonical output once that EBL is selected
-  as the runtime input.
+  as the runtime input. Loading validates the rectangular grid, its monotonic
+  axes, its units, and its values, and a redshift outside the model's support
+  is an error rather than a silent zero density.
 - Proton and neutron inclusive cross sections come from SOPHIA; see
   [Mücke et al.](https://arxiv.org/abs/astro-ph/9903478). Both nucleons share
   `data/xsecs_photopion_sophia.txt`, tabulated against the rest-frame photon
   energy `eps'`, which is common to both. Cross sections are linearly
-  interpolated in `eps'`, with zero outside the tabulated domain. The table is
+  interpolated in `eps'`, with zero outside the tabulated domain. Each nucleon
+  enters the rate with its own rest mass. The table is
   regenerated from SOPHIA's own cross-section routine through
   [chromo](https://github.com/impy-project/chromo) by
   `plotting/gamma-nucleon/generate_cross_sections.py`, so its provenance does
@@ -105,13 +108,3 @@ combined.
 interpolator. It is logarithmic in nucleon energy and linear in redshift. Field
 values are interpolated logarithmically when all four enclosing rates are
 positive, falling back to linear interpolation at zero-rate boundaries.
-
-## Differences from the legacy implementation
-
-- no artificial CMB energy cutoff;
-- no duplicate EBL physical-density factor;
-- proton and neutron use their respective rest masses;
-- the last cross-section node is retained;
-- unsupported EBL redshifts are errors rather than zero-density results;
-- model loading validates rectangular grids, monotonic axes, units, and values;
-- the generator has no GSL or SimProp runtime dependency.

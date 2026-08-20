@@ -44,16 +44,16 @@ void test_gamma_gamma() {
       },
       "Breit-Wheeler accepted an invalid collision cosine");
 
-  const FlatLambdaCdmCosmology legacy_cosmology(70.0, 0.3,
-                                                "legacy-author-cosmology");
-  check_relative(legacy_cosmology.hubble_rate_s_inverse(0.0),
+  const FlatLambdaCdmCosmology author_cosmology(70.0, 0.3,
+                                                "author-cosmology");
+  check_relative(author_cosmology.hubble_rate_s_inverse(0.0),
                  70.0e5 / constants::megaparsec_cm, 1.0e-15,
                  "Hubble constant conversion is incorrect");
-  check_relative(legacy_cosmology.proper_time_per_redshift_s(0.0),
-                 1.0 / legacy_cosmology.hubble_rate_s_inverse(0.0), 1.0e-15,
+  check_relative(author_cosmology.proper_time_per_redshift_s(0.0),
+                 1.0 / author_cosmology.hubble_rate_s_inverse(0.0), 1.0e-15,
                  "cosmological dt/dz is incorrect at z=0");
 
-  const GammaGammaOpticalDepth calculator(legacy_cosmology, cross_section,
+  const GammaGammaOpticalDepth calculator(author_cosmology, cross_section,
                                           {0.15, 0.01});
   const CmbPhotonField cmb;
   const TabulatedPhotonField saldana(

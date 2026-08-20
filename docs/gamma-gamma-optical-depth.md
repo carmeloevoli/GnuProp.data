@@ -34,8 +34,8 @@ sigma(s) = (3 sigma_T / 16) (1-beta^2)
 ```
 
 It is zero at and below threshold. The logarithm is rearranged to avoid loss of
-precision as `beta` approaches one. Unlike the legacy example, there is no
-artificial high-energy cutoff at `s/(4 m_e^2) = 10^5`.
+precision as `beta` approaches one. The expression is used at every `s` above
+threshold, with no artificial high-energy cutoff.
 
 ## Interaction rate and line of sight
 

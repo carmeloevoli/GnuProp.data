@@ -188,5 +188,5 @@ stored. Two things came out of the comparison:
   back with the neutron mass, shifting the neutron cross section by 1% in `eps'`
   near threshold and 0.14% at high energy. Sharing one `eps'` grid removes the
   conversion, and with it that class of bug.
-- **The legacy `phi` column was `int ds' (s' - m^2) sigma(s')`**, the
+- **The third `phi` column was `int ds' (s' - m^2) sigma(s')`**, the
   Berezinsky-Gazizov integral, in `GeV^4 mb`. Nothing read it; it is gone.

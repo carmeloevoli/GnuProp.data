@@ -7,7 +7,8 @@ GnuProp, BRAVE, and other propagation codes.
 
 The first production path provides:
 
-- a C++17 library with validated multidimensional tables;
+- a C++17 library with validated multidimensional tables and no third-party
+  runtime dependencies;
 - a compact, versioned, checksummed binary format;
 - analytic CMB and tabulated EBL photon fields;
 - unchanged Domínguez et al. and Saldana-Lopez et al. source tables under

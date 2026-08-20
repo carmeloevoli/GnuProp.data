@@ -58,8 +58,8 @@ convergence studies.
 
 For the analytic CMB, the numerical interaction support ends at `100 kT`; the
 omitted Planck occupation is below `exp(-100)`. Tabulated EBL integrations use
-their exact energy support. Unlike the legacy implementation, there is no
-arbitrary `beta < 1e-30 s^-1` cutoff and no per-process runtime cache.
+their exact energy support. No rate is discarded for being small, and nothing
+is cached between calls.
 
 ## Table schema
 

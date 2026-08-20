@@ -61,9 +61,9 @@ nodes are treated as a power law in energy; a non-negative trapezoid in
 `log(E)` is used when a segment contains an exact zero.
 
 Parsing is based on comments and numeric columns, not a fixed number of header
-lines. Consequently all 250 author-supplied wavelength rows are retained. This
-also guards against the legacy failure mode in which skipping ten lines from a
-seven-line header silently discarded the first three data rows.
+lines. Consequently all 250 author-supplied wavelength rows are retained, and
+the failure mode of a fixed line count -- skipping ten lines past a seven-line
+header, silently discarding the first three data rows -- cannot occur.
 
 ```sh
 build/gnuprop-convert-saldana2021 \
