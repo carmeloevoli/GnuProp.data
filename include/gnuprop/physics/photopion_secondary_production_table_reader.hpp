@@ -4,6 +4,7 @@
 #include "gnuprop/physics/photopion_secondary_model.hpp"
 
 #include <filesystem>
+#include <utility>
 #include <string_view>
 
 namespace gnuprop::physics {
@@ -21,6 +22,19 @@ public:
                          double proton_energy_eV,
                          double secondary_energy_fraction,
                          double redshift) const;
+
+  // Tabulated domain, as {lowest, highest} node. Interpolating outside it
+  // throws, so a consumer stepping near an edge should test against these
+  // rather than catch.
+  std::pair<double, double> redshift_range() const {
+    return {table_.axes()[0].nodes().front(), table_.axes()[0].nodes().back()};
+  }
+  std::pair<double, double> energy_fraction_range() const {
+    return {table_.axes()[1].nodes().front(), table_.axes()[1].nodes().back()};
+  }
+  std::pair<double, double> proton_energy_range_eV() const {
+    return {table_.axes()[2].nodes().front(), table_.axes()[2].nodes().back()};
+  }
 
   const data::Table &table() const noexcept { return table_; }
 

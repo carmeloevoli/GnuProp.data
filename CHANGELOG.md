@@ -21,6 +21,23 @@ schema change is always named here explicitly.
   the author optical-depth tables were computed with, not a leftover
   (`597fbf2`).
 
+### Added
+
+- `docs/consuming-tables.md`, the entry point for an external C++17 code:
+  `find_package(GnuPropData)`, one reader per schema, and the two conventions
+  worth stating out loud -- interpolation throws outside the tabulated domain
+  rather than clamping, and the two EBL models are alternatives that must not be
+  summed.
+- Domain accessors on all four schema readers, so a consumer can test against
+  `nucleon_energy_range_eV()` and friends instead of catching an exception at
+  the edge of a table.
+- `gnuprop_verify_consumer_package`, a test that installs the project into a
+  scratch prefix, runs every generator against the installed data directory, and
+  then configures, builds, and runs a standalone project against it. Nothing in
+  a build-tree test can see an input that was built but never installed, which
+  is how `kernels_photopion_kelner2008.txt` came to be missing from
+  `install(FILES)` before v0.1.0.
+
 ### Removed
 
 - `TODO.md`. All four of its items were done, and this file now carries the

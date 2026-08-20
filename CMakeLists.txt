@@ -181,6 +181,14 @@ if(BUILD_TESTING)
         --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/data/original/ebl_dominguez_2011
         --output ${CMAKE_CURRENT_BINARY_DIR}/ebl-dominguez2011-fiducial.txt
     )
+    add_test(NAME gnuprop_verify_consumer_package
+      COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DBUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/consumer-package
+        -DBUILD_CONFIG=$<IF:$<BOOL:${CMAKE_BUILD_TYPE}>,${CMAKE_BUILD_TYPE},Release>
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify_consumer_package.cmake
+    )
     add_test(NAME gnuprop_convert_kelner2008_smoke
       COMMAND gnuprop-convert-kelner2008
         --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/data/original/xsecs_kelner_2018
