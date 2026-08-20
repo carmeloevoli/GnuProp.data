@@ -148,6 +148,8 @@ plotting/export_table.py photopion-continuous-loss.gpd --at redshift=0 --style l
 It needs NumPy, and Matplotlib for the figures; the C++ build does not depend
 on it. See [plotting/README.md](plotting/README.md).
 
+Release history is in [CHANGELOG.md](CHANGELOG.md).
+
 See [the architecture](docs/architecture.md),
 [EBL conversion and provenance](docs/ebl-conversion.md),
 [photopion calculation](docs/photopion-continuous-loss.md),
