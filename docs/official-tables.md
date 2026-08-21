@@ -25,6 +25,7 @@ photopion-secondary-production_proton_to_gamma_CMB.gpd
 photopion-secondary-production_proton_to_all-neutrinos_CMB_Dominguez2011.gpd
 gamma-gamma-optical-depth_gamma_CMB_Dominguez2011_Nitu2021.gpd
 gamma-gamma-absorption-rate_gamma_CMB_Dominguez2011_Nitu2021.gpd
+gamma-gamma-pair-production_gamma_to_electron-positron_CMB_Dominguez2011_Nitu2021.gpd
 ```
 
 This is the logical column layout of a rank-N file:
@@ -72,7 +73,7 @@ Gamma-gamma quantities additionally include the Nitu2021 radio background:
 Together with the five variants above, this gives nine gamma targets. A gamma
 transport code normally selects a complete `_CMB_<EblModel>_Nitu2021` rate.
 
-The complete set has 43 files:
+The complete set has 52 files:
 
 | quantity | identities | targets | files |
 | --- | --- | ---: | ---: |
@@ -81,6 +82,7 @@ The complete set has 43 files:
 | photopion secondary production | proton to gamma, proton to all neutrinos | 5 | 10 |
 | gamma-gamma optical depth | gamma | 9 | 9 |
 | local gamma-gamma absorption rate | gamma | 9 | 9 |
+| gamma-gamma electron-plus-positron production | gamma to electron+positron | 9 | 9 |
 
 ## Master tables and exact sums
 
@@ -107,10 +109,14 @@ arrays. The publisher checks this and aborts if their grids or values differ.
 | gamma-gamma optical depth | observed gamma energy, source redshift | 141 x 79 |
 | gamma-gamma absorption rate | local gamma energy, redshift | 141 x 79 |
 | photopion secondary production | redshift, energy fraction, proton energy | 79 x 384 x 144 |
+| gamma-gamma pair production | redshift, symmetric lepton fraction, local gamma energy | 79 x 384 x 141 |
 
 Nucleon energies span `10^15`--`10^23 eV`, gamma energies
 `10^9`--`10^23 eV`, and secondary parent-proton energies
 `10^15`--`10^24 eV`. Redshift reaches 3.9.
+The gamma-gamma pair fraction is `u=min(x,1-x)`, with
+`x=E_lepton/E_gamma`, and spans `10^-14`--`0.5`; the stored rate already
+includes both the electron and positron.
 
 ## Sidecars and reading
 

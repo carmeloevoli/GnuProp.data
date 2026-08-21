@@ -8,7 +8,7 @@ schema change is always named here explicitly.
 
 ### Added
 
-- An official 43-file table set, built by the `production-tables` target into
+- An official 52-file table set, built by the `production-tables` target into
   `output/`. Every artifact contains one scalar quantity and its name states
   projectile, produced secondary when present, and radiation target, for
   example `photopion-secondary-production_proton_to_gamma_CMB_Dominguez2011`.
@@ -16,6 +16,20 @@ schema change is always named here explicitly.
   alternatives. Each table has a generated `.txt` sidecar and
   `output/README.md` indexes the directory. Documented in
   `docs/official-tables.md`.
+- Differential gamma-gamma production of electrons and positrons using the
+  angle-averaged Aharonian-Atoyan-Nagapetyan cross section derived from
+  GnuProp's `PhotoPair::dsigma_dE`. The implementation rewrites the formula in
+  threshold-stable invariants, keeps the exact fraction-dependent target
+  threshold, and stores the inclusive `electron+positron` source rate with its
+  factor-two multiplicity explicit. The symmetric coordinate
+  `u=min(E_lepton/E_gamma,1-E_lepton/E_gamma)` resolves both endpoint tails in
+  one 384-node axis. CMB, both EBL models, and Nitu2021 radio components yield
+  nine new official scalar tables.
+- Photon fields can expose energy interpolation knots to interaction
+  integrators. The gamma-gamma pair source splits its composite eight-point
+  Gauss-Legendre integral at every EBL knot before enforcing the maximum
+  `d ln(epsilon)`, preventing the small convergence oscillations caused by a
+  panel crossing a piecewise-interpolation boundary.
 - The analytic Nitu et al. 2021 universal radio-background model from the
   pinned CRPropa3-data `URB_Nitu21` polynomial, over 1 kHz--1 THz. Its comoving
   spectral density at fixed local photon energy is held constant, so the

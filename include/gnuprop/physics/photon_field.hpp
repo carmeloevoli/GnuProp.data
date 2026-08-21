@@ -2,6 +2,7 @@
 
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace gnuprop::physics {
 
@@ -32,6 +33,18 @@ public:
   // field may truncate a negligible tail and must document that choice.
   virtual std::pair<double, double>
   interaction_energy_range_eV(double redshift) const = 0;
+
+  // Append internal photon-energy points at which an interaction integrator
+  // should split. Analytic fields normally need none; tabulated fields expose
+  // their interpolation knots so quadrature panels never straddle them.
+  virtual void append_interaction_energy_breakpoints_eV(
+      double redshift, double minimum_energy_eV, double maximum_energy_eV,
+      std::vector<double> &breakpoints) const {
+    static_cast<void>(redshift);
+    static_cast<void>(minimum_energy_eV);
+    static_cast<void>(maximum_energy_eV);
+    static_cast<void>(breakpoints);
+  }
 
   // Closed redshift interval supported by the model. The upper endpoint may
   // be positive infinity for an analytic model.

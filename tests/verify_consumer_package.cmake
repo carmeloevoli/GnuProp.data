@@ -57,12 +57,18 @@ run("secondaries generator" "${prefix}/bin/gnuprop-generate-photopion-secondarie
     --x-min 1e-4 --x-max 1e-2 --x-nodes 3
     --redshift-max 0.1 --redshift-nodes 2
     --output "${tables}/secondaries.gpd")
+run("gamma-gamma pair generator" "${prefix}/bin/gnuprop-generate-gamma-gamma-pairs"
+    --data-dir "${data}" --energy-min 1e14 --energy-max 1e15 --energy-nodes 2
+    --x-min 1e-4 --x-max 0.5 --x-nodes 3
+    --redshift-max 0.1 --redshift-nodes 2
+    --output "${tables}/gamma-gamma-pairs.gpd")
 run("table publisher" "${prefix}/bin/gnuprop-publish-tables"
     --output-dir "${tables}/published"
     --input "${tables}/photopion.gpd"
     --input "${tables}/pair-production.gpd"
     --input "${tables}/optical-depth.gpd"
     --input "${tables}/absorption-rate.gpd"
+    --input "${tables}/gamma-gamma-pairs.gpd"
     --input "${tables}/secondaries.gpd")
 
 run("consumer configure" ${CMAKE_COMMAND} -S "${SOURCE_DIR}/tests/consumer"
@@ -79,5 +85,6 @@ run("consumer run" "${consumer}"
     "${published}/photopion-continuous-loss_proton_CMB_Dominguez2011.gpd"
     "${published}/proton-pair-production-loss_proton_CMB_Dominguez2011.gpd"
     "${published}/photopion-secondary-production_proton_to_gamma_CMB_Dominguez2011.gpd"
+    "${published}/gamma-gamma-pair-production_gamma_to_electron-positron_CMB_Dominguez2011_Nitu2021.gpd"
     "${published}/gamma-gamma-optical-depth_gamma_CMB_Dominguez2011_Nitu2021.gpd"
     "${published}/gamma-gamma-absorption-rate_gamma_CMB_Dominguez2011_Nitu2021.gpd")

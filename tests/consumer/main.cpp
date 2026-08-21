@@ -9,9 +9,10 @@
 #include <stdexcept>
 
 int main(int argc, char **argv) {
-  if (argc != 6) {
+  if (argc != 7) {
     std::cerr << "usage: gnuprop_consumer PHOTOPION_LOSS PAIR_LOSS "
-                 "SECONDARY OPTICAL_DEPTH ABSORPTION_RATE\n";
+                 "SECONDARY GAMMA_PAIR_PRODUCTION OPTICAL_DEPTH "
+                 "ABSORPTION_RATE\n";
     return 2;
   }
   try {
@@ -47,7 +48,20 @@ int main(int argc, char **argv) {
       throw std::runtime_error("photopion production rate is not usable");
     }
 
-    const auto depth = ScalarTransportTable::read(argv[4]);
+    const auto gamma_pairs = ScalarTransportTable::read(argv[4]);
+    gamma_pairs.require_identity("gamma_gamma_pair_production_rate", "gamma",
+                                 "CMB_Dominguez2011_Nitu2021",
+                                 "electron_positron");
+    const auto pair_fraction = std::sqrt(
+        gamma_pairs.axis_range(1).first * gamma_pairs.axis_range(1).second);
+    const auto gamma_pair_rate = gamma_pairs.value(
+        gamma_pairs.axis_range(0).first, pair_fraction,
+        gamma_pairs.axis_range(2).second);
+    if (!std::isfinite(gamma_pair_rate) || gamma_pair_rate <= 0.0) {
+      throw std::runtime_error("gamma-gamma pair-production rate is not usable");
+    }
+
+    const auto depth = ScalarTransportTable::read(argv[5]);
     depth.require_identity("gamma_gamma_optical_depth", "gamma",
                            "CMB_Dominguez2011_Nitu2021");
     const auto tau =
@@ -56,7 +70,7 @@ int main(int argc, char **argv) {
       throw std::runtime_error("optical depth is not usable");
     }
 
-    const auto absorption = ScalarTransportTable::read(argv[5]);
+    const auto absorption = ScalarTransportTable::read(argv[6]);
     absorption.require_identity("gamma_gamma_absorption_rate", "gamma",
                                 "CMB_Dominguez2011_Nitu2021");
     const auto gamma_rate = absorption.value(
@@ -67,6 +81,7 @@ int main(int argc, char **argv) {
 
     std::cout << "consumer read beta=" << beta << " s^-1, pair_beta="
               << pair_beta << " s^-1, production=" << production
+              << " s^-1, gamma_pair_rate=" << gamma_pair_rate
               << " s^-1, tau=" << tau << ", and gamma_rate=" << gamma_rate
               << " s^-1\n";
     return 0;

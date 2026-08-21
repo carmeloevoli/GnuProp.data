@@ -18,7 +18,10 @@ GnuProp.data separates four responsibilities that should evolve independently:
    Inclusive photopion secondary production likewise separates the
    Kelner-Aharonian fit from its photon-field convolution; the seven primitive
    particle channels are available even though the v1 table stores gamma and
-   flavour-summed neutrinos.
+   flavour-summed neutrinos. Differential gamma-gamma pair production
+   similarly separates the Aharonian-Atoyan-Nagapetyan spectrum from the
+   photon-field convolution. Photon fields may expose interpolation knots so a
+   stiff integrator can split its quadrature domain at model boundaries.
 4. **Table generation and storage** perform integrations on explicit grids and
    serialize validated `data::Table` objects. The first generator produces
    proton and neutron photopion continuous-loss rates on an energy-redshift
@@ -31,7 +34,10 @@ GnuProp.data separates four responsibilities that should evolve independently:
    the alternative EBL models.
    The secondary-production generator preserves the downstream `(z,x,E_p)`
    layout while storing physical `s^-1` rates without a removable redshift
-   factor.
+   factor. The gamma-gamma pair generator stores the inclusive
+   electron-plus-positron kernel on `(z,u,E_gamma)`, with
+   `u=min(x,1-x)`, and keeps CMB, both alternative EBL models, and Nitu2021
+   radio separate.
 
 Generator outputs are multi-field master tables and may preserve irregular
 model grids. The publisher is the consumer boundary: it writes one scalar

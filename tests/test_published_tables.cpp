@@ -90,6 +90,30 @@ Table gamma_master() {
        {"nitu2021_source", "Nitu et al. 2021"}});
 }
 
+Table gamma_pair_master() {
+  return Table(
+      {Axis("redshift", "1", AxisScale::linear, {0.0, 1.0}),
+       Axis("symmetric_lepton_energy_fraction", "1",
+            AxisScale::logarithmic, {1.0e-4, 0.5}),
+       Axis("gamma_energy", "eV", AxisScale::logarithmic,
+            {1.0e14, 1.0e20})},
+      {Field("electron_positron_rate_cmb", "s^-1",
+             {1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0}),
+       Field("electron_positron_rate_saldana2021", "s^-1",
+             {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8}),
+       Field("electron_positron_rate_dominguez2011", "s^-1",
+             {0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08}),
+       Field("electron_positron_rate_nitu2021", "s^-1",
+             {0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008})},
+      {{"schema", "gamma-gamma-pair-production-rate-v1"},
+       {"rate_convention",
+        "local proper-time rate; electron and positron multiplicity included"},
+       {"cmb_source", "Fixsen 2009"},
+       {"saldana2021_source", "Saldana-Lopez et al. 2021"},
+       {"dominguez2011_source", "Dominguez et al. 2011"},
+       {"nitu2021_source", "Nitu et al. 2021"}});
+}
+
 std::string metadata(const Table &table, const std::string &key) {
   const auto entry = table.metadata().find(key);
   return entry == table.metadata().end() ? std::string() : entry->second;
@@ -252,6 +276,40 @@ void test_radio_background_combinations() {
         "the full gamma target does not identify itself as a complete sum");
 }
 
+void test_gamma_pair_production_is_published() {
+  const auto published =
+      gnuprop::data::publish_tables(gamma_pair_master(), "pairs.gpd");
+  check(published.size() == 9,
+        "a gamma pair-production master must publish nine target variants");
+  const auto &full =
+      find(published,
+           "gamma-gamma-pair-production_gamma_to_electron-positron_"
+           "CMB_Dominguez2011_Nitu2021");
+  check(metadata(full.table, "quantity_id") ==
+            "gamma_gamma_pair_production_rate" &&
+            metadata(full.table, "projectile") == "gamma" &&
+            metadata(full.table, "secondary") == "electron_positron",
+        "published gamma pair-production identity is incomplete");
+  const auto &cmb =
+      find(published,
+           "gamma-gamma-pair-production_gamma_to_electron-positron_CMB")
+          .table.fields()[0].values();
+  const auto &ebl =
+      find(published,
+           "gamma-gamma-pair-production_gamma_to_electron-positron_"
+           "Dominguez2011")
+          .table.fields()[0].values();
+  const auto &radio =
+      find(published,
+           "gamma-gamma-pair-production_gamma_to_electron-positron_Nitu2021")
+          .table.fields()[0].values();
+  for (std::size_t cell = 0; cell < cmb.size(); ++cell) {
+    check(full.table.fields()[0].values()[cell] ==
+              cmb[cell] + ebl[cell] + radio[cell],
+          "published gamma pair-production sum is not exact");
+  }
+}
+
 void test_sidecar_reports_the_grid() {
   const auto published = gnuprop::data::publish_tables(pair_master(), "pair.gpd");
   const auto &table =
@@ -346,6 +404,7 @@ void test_published_tables() {
   test_metadata_is_pruned();
   test_photopion_uses_its_declared_model();
   test_radio_background_combinations();
+  test_gamma_pair_production_is_published();
   test_sidecar_reports_the_grid();
   test_sidecar_reports_zeros_below_threshold();
   test_index_lists_every_table();

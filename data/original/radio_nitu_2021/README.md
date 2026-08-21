@@ -7,6 +7,9 @@ Reference:
   ultra-high-energy photon propagation*, Astroparticle Physics 126 (2021)
   102532, DOI: `10.1016/j.astropartphys.2020.102532`, arXiv:`2004.13596`.
 
+The author preprint is archived locally as
+[`library/Nitu+20_2004.13596v1.pdf`](../../../library/Nitu+20_2004.13596v1.pdf).
+
 The analytic polynomial used by GnuProp.data is transcribed from
 `URB_Nitu21.getDensity` in CRPropa3-data:
 

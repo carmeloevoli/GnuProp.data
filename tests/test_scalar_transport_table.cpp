@@ -106,6 +106,31 @@ void test_regular_three_dimensional_table() {
                  "regular 3-D scalar interpolation changed a power law");
 }
 
+void test_gamma_pair_production_identity() {
+  const ScalarTransportTable table(Table(
+      {Axis("redshift", "1", AxisScale::linear, {0.0, 1.0}),
+       Axis("symmetric_lepton_energy_fraction", "1",
+            AxisScale::logarithmic, {1.0e-4, 1.0e-2}),
+       Axis("gamma_energy", "eV", AxisScale::logarithmic,
+            {1.0e14, 1.0e16})},
+      {Field("value", "s^-1", {1.0, 2.0, 3.0, 4.0,
+                                  5.0, 6.0, 7.0, 8.0})},
+      {{"schema", "scalar-transport-table-v1"},
+       {"source_schema", "gamma-gamma-pair-production-rate-v1"},
+       {"quantity_id", "gamma_gamma_pair_production_rate"},
+       {"projectile", "gamma"},
+       {"secondary", "electron_positron"},
+       {"target_photon_field", "CMB_Dominguez2011_Nitu2021"},
+       {"rate_convention",
+        "local proper-time rate; electron and positron multiplicity included"},
+       {"value_interpolation", "hybrid-log-linear"}}));
+  table.require_identity("gamma_gamma_pair_production_rate", "gamma",
+                         "CMB_Dominguez2011_Nitu2021",
+                         "electron_positron");
+  check(std::isfinite(table.value(0.5, 1.0e-3, 1.0e15)),
+        "gamma-gamma pair scalar table cannot be interpolated");
+}
+
 void test_irregular_axis_is_rejected() {
   check_throws<std::invalid_argument>(
       [] {
@@ -121,5 +146,6 @@ void test_scalar_transport_table() {
   test_regular_two_dimensional_table();
   test_zero_boundary_is_nonnegative();
   test_regular_three_dimensional_table();
+  test_gamma_pair_production_identity();
   test_irregular_axis_is_rejected();
 }

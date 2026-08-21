@@ -39,6 +39,24 @@ const double rate = production.value(redshift, energy_fraction,
                                      proton_energy_eV); // s^-1
 ```
 
+Gamma-gamma pair production uses a symmetric fraction coordinate to avoid
+storing the identical `x` and `1-x` branches:
+
+```cpp
+const auto pairs = gnuprop::data::ScalarTransportTable::read(path);
+pairs.require_identity("gamma_gamma_pair_production_rate", "gamma",
+                       "CMB_Dominguez2011_Nitu2021",
+                       "electron_positron");
+
+const double x = electron_energy_eV / gamma_energy_eV;
+const double u = std::min(x, 1.0 - x);
+const double rate = pairs.value(redshift, u, gamma_energy_eV); // s^-1
+```
+
+The value is already the inclusive electron-plus-positron spectrum. Do not
+multiply it by two. Fractions outside `(0,1)` have zero physical rate and
+should be rejected before calling the generic interpolator.
+
 The supported quantities are:
 
 | `quantity_id` | projectile | optional secondary | unit |
@@ -46,6 +64,7 @@ The supported quantities are:
 | `photopion_fractional_energy_loss_rate` | proton or neutron | — | `s^-1` |
 | `bethe_heitler_fractional_energy_loss_rate` | proton | — | `s^-1` |
 | `photopion_secondary_production_rate` | proton | gamma or `all_neutrinos` | `s^-1` |
+| `gamma_gamma_pair_production_rate` | gamma | `electron_positron` | `s^-1` |
 | `gamma_gamma_absorption_rate` | gamma | — | `s^-1` |
 | `gamma_gamma_optical_depth` | gamma | — | `1` |
 

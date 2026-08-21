@@ -32,7 +32,7 @@ struct QuantitySpec {
   bool requires_secondary;
 };
 
-constexpr std::array<QuantitySpec, 5> quantity_specs = {{
+constexpr std::array<QuantitySpec, 6> quantity_specs = {{
     {"photopion_fractional_energy_loss_rate",
      "photopion-continuous-loss-v1", "s^-1", "", // proton or neutron
      {{{"nucleon_energy", "eV", AxisScale::logarithmic},
@@ -62,6 +62,12 @@ constexpr std::array<QuantitySpec, 5> quantity_specs = {{
      {{{"redshift", "1", AxisScale::linear},
        {"secondary_energy_fraction", "1", AxisScale::logarithmic},
        {"proton_energy", "eV", AxisScale::logarithmic}}},
+     3, true},
+    {"gamma_gamma_pair_production_rate",
+     "gamma-gamma-pair-production-rate-v1", "s^-1", "gamma",
+     {{{"redshift", "1", AxisScale::linear},
+       {"symmetric_lepton_energy_fraction", "1", AxisScale::logarithmic},
+       {"gamma_energy", "eV", AxisScale::logarithmic}}},
      3, true},
 }};
 
@@ -144,9 +150,15 @@ ScalarTransportTable::ScalarTransportTable(Table table)
   secondary_ = secondary == table_.metadata().end() ? std::string()
                                                     : secondary->second;
   if (spec.requires_secondary) {
-    if (secondary_ != "gamma" && secondary_ != "all_neutrinos") {
+    const auto valid_photopion =
+        quantity_id_ == "photopion_secondary_production_rate" &&
+        (secondary_ == "gamma" || secondary_ == "all_neutrinos");
+    const auto valid_pair =
+        quantity_id_ == "gamma_gamma_pair_production_rate" &&
+        secondary_ == "electron_positron";
+    if (!valid_photopion && !valid_pair) {
       throw std::invalid_argument(
-          "photopion production secondary must be gamma or all_neutrinos");
+          "scalar production table declares an invalid secondary");
     }
   } else if (!secondary_.empty()) {
     throw std::invalid_argument(
@@ -155,6 +167,18 @@ ScalarTransportTable::ScalarTransportTable(Table table)
 
   for (std::size_t axis = 0; axis < spec.rank; ++axis) {
     require_axis(table_.axes()[axis], spec.axes[axis]);
+  }
+  if (quantity_id_ == "gamma_gamma_pair_production_rate") {
+    const auto& rate_convention = require_metadata(table_, "rate_convention");
+    if (rate_convention !=
+            "local proper-time rate; electron and positron multiplicity "
+            "included" ||
+        table_.axes()[0].nodes().front() < 0.0 ||
+        table_.axes()[1].nodes().back() > 0.5) {
+      throw std::invalid_argument(
+          "gamma-gamma pair table has an invalid domain or multiplicity "
+          "convention");
+    }
   }
   if (table_.fields().size() != 1 || table_.fields()[0].name() != "value" ||
       table_.fields()[0].unit() != spec.unit) {

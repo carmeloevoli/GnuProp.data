@@ -26,6 +26,9 @@ public:
                                                 double redshift) const override;
   std::pair<double, double>
   interaction_energy_range_eV(double redshift) const override;
+  void append_interaction_energy_breakpoints_eV(
+      double redshift, double minimum_energy_eV, double maximum_energy_eV,
+      std::vector<double> &breakpoints) const override;
   std::pair<double, double> redshift_range() const noexcept override;
 
   const std::vector<double> &redshift_nodes() const noexcept {

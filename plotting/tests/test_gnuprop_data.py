@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gnuprop_data import (  # noqa: E402
     BinaryTableError,
     GammaGammaOpticalDepthTable,
+    GammaGammaPairProductionTable,
     PhotoPionLossTable,
     ProtonPairProductionLossTable,
     SchemaError,
@@ -134,6 +135,42 @@ def gamma_gamma_bytes(
         ],
         fields,
         {"schema": "gamma-gamma-optical-depth-v2"},
+    )
+
+
+def gamma_pair_bytes(
+    energies=(1.0e14, 1.0e16), fractions=(1.0e-4, 1.0e-2, 0.5),
+    redshifts=(0.0, 1.0),
+):
+    """A minimal combined electron+positron production master."""
+    energy = np.asarray(energies)
+    fraction = np.asarray(fractions)
+    redshift = np.asarray(redshifts)
+    base = (
+        (1.0 + redshift[:, None, None])
+        * (fraction[None, :, None] / 1.0e-4) ** 0.25
+        * (energy[None, None, :] / 1.0e14) ** 0.5
+    )
+    fields = [
+        ("electron_positron_rate_cmb", "s^-1", 0.5 * base),
+        ("electron_positron_rate_saldana2021", "s^-1", 0.2 * base),
+        ("electron_positron_rate_dominguez2011", "s^-1", 0.25 * base),
+        ("electron_positron_rate_nitu2021", "s^-1", 0.05 * base),
+    ]
+    return encode_table(
+        [
+            ("redshift", "1", LINEAR, redshift),
+            ("symmetric_lepton_energy_fraction", "1", LOGARITHMIC, fraction),
+            ("gamma_energy", "eV", LOGARITHMIC, energy),
+        ],
+        fields,
+        {
+            "schema": "gamma-gamma-pair-production-rate-v1",
+            "rate_convention": (
+                "local proper-time rate; electron and positron multiplicity "
+                "included"
+            ),
+        },
     )
 
 
@@ -246,6 +283,53 @@ class BinaryFormatTest(unittest.TestCase):
         self.assertAlmostEqual(
             view.value(1.0e19, 0.5), 100.0 * np.exp(0.5), places=11
         )
+
+    def test_opens_a_compact_gamma_pair_transport_table(self):
+        redshift = np.linspace(0.0, 1.0, 2)
+        fraction = np.geomspace(1.0e-4, 0.5, 3)
+        energy = np.geomspace(1.0e14, 1.0e16, 2)
+        values = (
+            (1.0 + redshift[:, None, None])
+            * fraction[None, :, None]
+            * (energy[None, None, :] / 1.0e14)
+        )
+        payload = encode_table(
+            [
+                ("redshift", "1", LINEAR, redshift),
+                (
+                    "symmetric_lepton_energy_fraction",
+                    "1",
+                    LOGARITHMIC,
+                    fraction,
+                ),
+                ("gamma_energy", "eV", LOGARITHMIC, energy),
+            ],
+            [("value", "s^-1", values)],
+            {
+                "schema": "scalar-transport-table-v1",
+                "source_schema": "gamma-gamma-pair-production-rate-v1",
+                "quantity_id": "gamma_gamma_pair_production_rate",
+                "projectile": "gamma",
+                "secondary": "electron_positron",
+                "target_photon_field": "CMB_Dominguez2011_Nitu2021",
+                "rate_convention": (
+                    "local proper-time rate; electron and positron "
+                    "multiplicity included"
+                ),
+                "value_interpolation": "hybrid-log-linear",
+            },
+            flags=3,
+            minor=1,
+            compact_axes=True,
+        )
+        view = open_table(self.write(payload))
+        view.require_identity(
+            "gamma_gamma_pair_production_rate",
+            "gamma",
+            "CMB_Dominguez2011_Nitu2021",
+            "electron_positron",
+        )
+        self.assertGreater(view.value(0.5, fraction[1], 1.0e15), 0.0)
 
     def test_rejects_foreign_magic(self):
         with self.assertRaises(BinaryTableError):
@@ -404,6 +488,42 @@ class GammaGammaSchemaTest(unittest.TestCase):
             self.table.tau_total(
                 "dominguez2011", self.table.energy_eV[0], 0.0, "unknown"
             )
+
+
+class GammaGammaPairProductionSchemaTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(__file__).with_name("_scratch")
+        self.directory.mkdir(exist_ok=True)
+        self.path = self.directory / "gamma-gamma-pairs.gpd"
+        self.path.write_bytes(gamma_pair_bytes())
+        self.table = GammaGammaPairProductionTable.read(self.path)
+
+    def tearDown(self):
+        self.path.unlink()
+        if not any(self.directory.iterdir()):
+            self.directory.rmdir()
+
+    def test_applies_pair_energy_symmetry(self):
+        lower = self.table.rate("cmb", 1.0e15, 1.0e-2, 0.5)
+        upper = self.table.rate("cmb", 1.0e15, 0.99, 0.5)
+        self.assertAlmostEqual(lower / upper, 1.0, places=12)
+
+    def test_total_adds_cmb_one_ebl_and_radio(self):
+        expected = sum(
+            self.table.rate(component, 1.0e15, 1.0e-2, 0.5)
+            for component in ("cmb", "dominguez2011", "nitu2021")
+        )
+        self.assertAlmostEqual(
+            self.table.rate_total(
+                "dominguez2011", 1.0e15, 1.0e-2, 0.5
+            ),
+            expected,
+        )
+
+    def test_returns_zero_outside_stored_fraction_tail(self):
+        self.assertEqual(self.table.rate("cmb", 1.0e15, 1.0, 0.0), 0.0)
+        self.assertEqual(self.table.rate("cmb", 1.0e15, 1.0e-8, 0.0), 0.0)
+        self.assertEqual(self.table.rate("cmb", 1.0e15, np.nan, 0.0), 0.0)
 
 
 class ExportTest(unittest.TestCase):

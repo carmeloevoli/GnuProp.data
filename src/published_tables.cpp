@@ -22,12 +22,13 @@ struct SchemaInfo {
   const char* schema;
 };
 
-constexpr std::array<SchemaInfo, 5> kSchemas = {{
+constexpr std::array<SchemaInfo, 6> kSchemas = {{
     {"photopion-continuous-loss-v1"},
     {"proton-pair-production-continuous-loss-v1"},
     {"gamma-gamma-optical-depth-v2"},
     {"gamma-gamma-absorption-rate-v1"},
     {"photopion-secondary-production-rate-v1"},
+    {"gamma-gamma-pair-production-rate-v1"},
 }};
 
 const SchemaInfo& find_schema(const std::string& schema) {
@@ -50,7 +51,7 @@ struct QuantityInfo {
   const char* secondary_filename;
 };
 
-constexpr std::array<QuantityInfo, 7> kQuantities = {{
+constexpr std::array<QuantityInfo, 8> kQuantities = {{
     {"photopion-continuous-loss-v1", "proton_beta",
      "photopion-continuous-loss", "photopion_fractional_energy_loss_rate",
      "proton photopion fractional energy-loss rate", "proton", "", ""},
@@ -75,6 +76,10 @@ constexpr std::array<QuantityInfo, 7> kQuantities = {{
      "photopion-secondary-production", "photopion_secondary_production_rate",
      "inclusive photopion flavour-summed neutrino production rate", "proton",
      "all_neutrinos", "all-neutrinos"},
+    {"gamma-gamma-pair-production-rate-v1", "electron_positron_rate",
+     "gamma-gamma-pair-production", "gamma_gamma_pair_production_rate",
+     "inclusive gamma-gamma electron plus positron production rate", "gamma",
+     "electron_positron", "electron-positron"},
 }};
 
 const QuantityInfo& find_quantity(const std::string& source_schema,

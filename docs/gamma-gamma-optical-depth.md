@@ -149,6 +149,11 @@ supplies the local rate for the complete combined field, while
 integrated validation/attenuation quantity. Radio-only and CMB+radio variants
 are also published.
 
+The differential fate of an absorbed gamma ray is supplied separately by the
+[gamma-gamma pair-production kernel](gamma-gamma-pair-production.md). Its
+inclusive electron-plus-positron spectrum integrates to twice this local
+absorption rate.
+
 Generate the default table with:
 
 ```sh

@@ -260,6 +260,24 @@ TabulatedPhotonField::interaction_energy_range_eV(double redshift) const {
   return {photon_energies_eV_.front(), photon_energies_eV_.back()};
 }
 
+void TabulatedPhotonField::append_interaction_energy_breakpoints_eV(
+    double redshift, double minimum_energy_eV, double maximum_energy_eV,
+    std::vector<double> &breakpoints) const {
+  require_supported_redshift(redshift);
+  if (!std::isfinite(minimum_energy_eV) || minimum_energy_eV <= 0.0 ||
+      !std::isfinite(maximum_energy_eV) ||
+      maximum_energy_eV <= minimum_energy_eV) {
+    throw std::invalid_argument(
+        "photon integration bounds must be finite, positive, and ordered");
+  }
+  auto node = std::upper_bound(photon_energies_eV_.begin(),
+                               photon_energies_eV_.end(), minimum_energy_eV);
+  while (node != photon_energies_eV_.end() && *node < maximum_energy_eV) {
+    breakpoints.push_back(*node);
+    ++node;
+  }
+}
+
 std::pair<double, double>
 TabulatedPhotonField::redshift_range() const noexcept {
   return {redshifts_.front(), redshifts_.back()};

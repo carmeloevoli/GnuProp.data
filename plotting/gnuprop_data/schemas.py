@@ -37,6 +37,7 @@ __all__ = [
     "EBL_MODELS",
     "RADIO_MODELS",
     "GammaGammaOpticalDepthTable",
+    "GammaGammaPairProductionTable",
     "PhotoPionLossTable",
     "PhotoPionSecondaryProductionTable",
     "ProtonPairProductionLossTable",
@@ -433,6 +434,103 @@ class PhotoPionSecondaryProductionTable(_TableView):
         )
 
 
+class GammaGammaPairProductionTable(_TableView):
+    """Inclusive electron+positron source from gamma-gamma absorption."""
+
+    SCHEMA = "gamma-gamma-pair-production-rate-v1"
+    AXES = (
+        ("redshift", "1", LINEAR),
+        ("symmetric_lepton_energy_fraction", "1", LOGARITHMIC),
+        ("gamma_energy", "eV", LOGARITHMIC),
+    )
+    FIELD_UNIT = "s^-1"
+    COMPONENTS = ("cmb",) + EBL_MODELS + RADIO_MODELS
+
+    def __init__(self, table: Table, method: str = "linear") -> None:
+        super().__init__(table, method=method)
+        if self.metadata.get("rate_convention") != (
+            "local proper-time rate; electron and positron multiplicity "
+            "included"
+        ):
+            raise SchemaError(
+                "gamma-gamma pair table has an unsupported multiplicity "
+                "convention"
+            )
+        if (
+            self.redshift[0] < 0.0
+            or self.symmetric_energy_fraction[0] <= 0.0
+            or self.symmetric_energy_fraction[-1] > 0.5
+            or self.gamma_energy_eV[0] <= 0.0
+        ):
+            raise SchemaError("gamma-gamma pair axes exceed their domains")
+        for component in self.COMPONENTS:
+            values = self.grid(component)
+            if not np.all(np.isfinite(values)) or np.any(values < 0.0):
+                raise SchemaError("gamma-gamma pair rates must be non-negative")
+
+    @classmethod
+    def field_names(cls) -> Tuple[str, ...]:
+        return tuple(
+            f"electron_positron_rate_{component}"
+            for component in cls.COMPONENTS
+        )
+
+    @property
+    def redshift(self) -> np.ndarray:
+        return self._axis(0)
+
+    @property
+    def symmetric_energy_fraction(self) -> np.ndarray:
+        return self._axis(1)
+
+    @property
+    def gamma_energy_eV(self) -> np.ndarray:
+        return self._axis(2)
+
+    def grid(self, component: str) -> np.ndarray:
+        if component not in self.COMPONENTS:
+            raise SchemaError(
+                f"unknown gamma-gamma pair-production component '{component}'"
+            )
+        return self._grid(f"electron_positron_rate_{component}")
+
+    def rate(
+        self, component: str, gamma_energy_eV, lepton_energy_fraction,
+        redshift,
+    ) -> np.ndarray:
+        """Combined e-+e+ rate, using exact x <-> 1-x symmetry."""
+        fraction = np.asarray(lepton_energy_fraction, dtype=float)
+        symmetric = np.minimum(fraction, 1.0 - fraction)
+        valid = (
+            np.isfinite(fraction)
+            & (fraction > 0.0)
+            & (fraction < 1.0)
+            & (symmetric >= self.symmetric_energy_fraction[0])
+        )
+        safe = np.where(
+            valid, symmetric, self.symmetric_energy_fraction[0]
+        )
+        values = self._interpolator(
+            self.grid(component), redshift, safe, gamma_energy_eV
+        )
+        result = np.where(valid, values, 0.0)
+        return float(result) if result.ndim == 0 else result
+
+    def rate_total(
+        self, ebl_model: str, gamma_energy_eV, lepton_energy_fraction,
+        redshift, radio_model: str = "nitu2021",
+    ) -> np.ndarray:
+        """CMB plus one EBL plus the selected radio background."""
+        _require_ebl_model(ebl_model)
+        _require_radio_model(radio_model)
+        return sum(
+            self.rate(
+                component, gamma_energy_eV, lepton_energy_fraction, redshift
+            )
+            for component in ("cmb", ebl_model, radio_model)
+        )
+
+
 class ScalarTransportTable(_TableView):
     """One published scalar transport quantity on one regular grid."""
 
@@ -465,6 +563,12 @@ class ScalarTransportTable(_TableView):
             (("redshift", "1", LINEAR),
              ("secondary_energy_fraction", "1", LOGARITHMIC),
              ("proton_energy", "eV", LOGARITHMIC)),
+        ),
+        "gamma_gamma_pair_production_rate": (
+            "gamma-gamma-pair-production-rate-v1", "s^-1",
+            (("redshift", "1", LINEAR),
+             ("symmetric_lepton_energy_fraction", "1", LOGARITHMIC),
+             ("gamma_energy", "eV", LOGARITHMIC)),
         ),
     }
 
@@ -516,6 +620,19 @@ class ScalarTransportTable(_TableView):
         if quantity_id == "photopion_secondary_production_rate":
             if secondary not in ("gamma", "all_neutrinos"):
                 raise SchemaError("invalid photopion secondary identity")
+        elif quantity_id == "gamma_gamma_pair_production_rate":
+            if secondary != "electron_positron":
+                raise SchemaError("invalid gamma-gamma pair secondary identity")
+            if table.metadata.get("rate_convention") != (
+                "local proper-time rate; electron and positron multiplicity "
+                "included"
+            ):
+                raise SchemaError(
+                    "gamma-gamma pair table has an unsupported multiplicity "
+                    "convention"
+                )
+            if table.axes[0].nodes[0] < 0.0 or table.axes[1].nodes[-1] > 0.5:
+                raise SchemaError("gamma-gamma pair axes exceed their domains")
         elif secondary:
             raise SchemaError("non-production scalar table declares a secondary")
 
@@ -570,6 +687,7 @@ _VIEWS = (
     PhotoPionLossTable,
     ProtonPairProductionLossTable,
     GammaGammaOpticalDepthTable,
+    GammaGammaPairProductionTable,
     PhotoPionSecondaryProductionTable,
 )
 

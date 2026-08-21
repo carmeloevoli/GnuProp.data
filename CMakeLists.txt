@@ -15,6 +15,7 @@ option(GNUPROP_BUILD_TOOLS "Build GnuProp.data command-line tools" ON)
 option(GNUPROP_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 add_library(gnuprop_data
+  src/aharonian_1983_gamma_gamma_pair_production.cpp
   src/binary_table.cpp
   src/breit_wheeler.cpp
   src/chodorowski_1992_pair_production.cpp
@@ -25,6 +26,9 @@ add_library(gnuprop_data
   src/gamma_gamma_optical_depth.cpp
   src/gamma_gamma_optical_depth_table.cpp
   src/gamma_gamma_optical_depth_table_reader.cpp
+  src/gamma_gamma_pair_production.cpp
+  src/gamma_gamma_pair_production_table.cpp
+  src/gamma_gamma_pair_production_table_reader.cpp
   src/photopion_continuous_losses.cpp
   src/photopion_loss_table.cpp
   src/photopion_kernel_conversion.cpp
@@ -82,6 +86,10 @@ if(GNUPROP_BUILD_TOOLS)
   add_executable(gnuprop-generate-optical-depth
     apps/gnuprop-generate-optical-depth.cpp)
   target_link_libraries(gnuprop-generate-optical-depth PRIVATE GnuProp::data)
+  add_executable(gnuprop-generate-gamma-gamma-pairs
+    apps/gnuprop-generate-gamma-gamma-pairs.cpp)
+  target_link_libraries(gnuprop-generate-gamma-gamma-pairs
+    PRIVATE GnuProp::data)
   add_executable(gnuprop-generate-pair-production
     apps/gnuprop-generate-pair-production.cpp)
   target_link_libraries(gnuprop-generate-pair-production PRIVATE GnuProp::data)
@@ -98,7 +106,9 @@ if(GNUPROP_BUILD_TOOLS)
   target_link_libraries(gnuprop-publish-tables PRIVATE GnuProp::data)
   install(TARGETS gnuprop-table-info gnuprop-generate-photopion
                   gnuprop-generate-photopion-secondaries
-                  gnuprop-generate-optical-depth gnuprop-generate-pair-production
+                  gnuprop-generate-optical-depth
+                  gnuprop-generate-gamma-gamma-pairs
+                  gnuprop-generate-pair-production
                   gnuprop-convert-dominguez2011 gnuprop-convert-saldana2021
                   gnuprop-convert-kelner2008 gnuprop-publish-tables
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -131,6 +141,9 @@ if(GNUPROP_BUILD_TOOLS)
             --data-dir data
             --output "${GNUPROP_MASTER_DIR}/optical-depth.gpd"
             --absorption-output "${GNUPROP_MASTER_DIR}/absorption-rate.gpd"
+    COMMAND $<TARGET_FILE:gnuprop-generate-gamma-gamma-pairs>
+            --data-dir data
+            --output "${GNUPROP_MASTER_DIR}/gamma-gamma-pairs.gpd"
     COMMAND $<TARGET_FILE:gnuprop-generate-photopion-secondaries>
             --data-dir data
             --output "${GNUPROP_MASTER_DIR}/secondaries.gpd"
@@ -141,9 +154,11 @@ if(GNUPROP_BUILD_TOOLS)
             --input "${GNUPROP_MASTER_DIR}/pair-production.gpd"
             --input "${GNUPROP_MASTER_DIR}/optical-depth.gpd"
             --input "${GNUPROP_MASTER_DIR}/absorption-rate.gpd"
+            --input "${GNUPROP_MASTER_DIR}/gamma-gamma-pairs.gpd"
             --input "${GNUPROP_MASTER_DIR}/secondaries.gpd"
     DEPENDS gnuprop-generate-photopion gnuprop-generate-pair-production
             gnuprop-generate-optical-depth
+            gnuprop-generate-gamma-gamma-pairs
             gnuprop-generate-photopion-secondaries gnuprop-publish-tables
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     COMMENT "Generating and publishing the official tables"
@@ -155,6 +170,7 @@ if(BUILD_TESTING)
     tests/test_binary_table.cpp
     tests/test_ebl_conversion.cpp
     tests/test_gamma_gamma.cpp
+    tests/test_gamma_gamma_pair_production.cpp
     tests/test_main.cpp
     tests/test_pair_production.cpp
     tests/test_photopion_secondaries.cpp
@@ -277,6 +293,27 @@ if(BUILD_TESTING)
       DEPENDS gnuprop_generate_optical_depth_smoke
       PASS_REGULAR_EXPRESSION "schema: gamma-gamma-absorption-rate-v1"
     )
+    add_test(NAME gnuprop_generate_gamma_gamma_pairs_smoke
+      COMMAND gnuprop-generate-gamma-gamma-pairs
+        --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
+        --energy-min 1e14
+        --energy-max 1e15
+        --energy-nodes 2
+        --x-min 1e-5
+        --x-max 0.5
+        --x-nodes 3
+        --redshift-max 0.1
+        --redshift-nodes 2
+        --output ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-pairs-smoke.gpd
+    )
+    add_test(NAME gnuprop_inspect_gamma_gamma_pairs_smoke
+      COMMAND gnuprop-table-info
+        ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-pairs-smoke.gpd
+    )
+    set_tests_properties(gnuprop_inspect_gamma_gamma_pairs_smoke PROPERTIES
+      DEPENDS gnuprop_generate_gamma_gamma_pairs_smoke
+      PASS_REGULAR_EXPRESSION "schema: gamma-gamma-pair-production-rate-v1"
+    )
     add_test(NAME gnuprop_generate_pair_production_smoke
       COMMAND gnuprop-generate-pair-production
         --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
@@ -320,6 +357,7 @@ if(BUILD_TESTING)
         --input ${CMAKE_CURRENT_BINARY_DIR}/pair-production-smoke.gpd
         --input ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-optical-depth-smoke.gpd
         --input ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-absorption-rate-smoke.gpd
+        --input ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-pairs-smoke.gpd
         --input ${CMAKE_CURRENT_BINARY_DIR}/photopion-secondaries-smoke.gpd
     )
     set_tests_properties(gnuprop_publish_tables_smoke PROPERTIES
@@ -327,8 +365,9 @@ if(BUILD_TESTING)
 gnuprop_generate_photopion_saldana2021_smoke;\
 gnuprop_generate_pair_production_smoke;\
 gnuprop_generate_optical_depth_smoke;\
+gnuprop_generate_gamma_gamma_pairs_smoke;\
 gnuprop_generate_photopion_secondaries_smoke"
-      PASS_REGULAR_EXPRESSION "published 43 tables to"
+      PASS_REGULAR_EXPRESSION "published 52 tables to"
     )
     add_test(NAME gnuprop_inspect_published_smoke
       COMMAND gnuprop-table-info

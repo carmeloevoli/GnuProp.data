@@ -32,6 +32,7 @@ build/gnuprop-generate-photopion            --data-dir data --output build/photo
 build/gnuprop-generate-pair-production      --data-dir data --output build/proton-pair-production-loss.gpd
 build/gnuprop-generate-optical-depth        --data-dir data --output build/gamma-gamma-optical-depth.gpd
 build/gnuprop-generate-photopion-secondaries --data-dir data --output build/photopion-secondary-production.gpd
+build/gnuprop-generate-gamma-gamma-pairs    --data-dir data --output build/gamma-gamma-pair-production.gpd
 ```
 
 ## Figures
@@ -45,11 +46,13 @@ Each script takes `--table` (name or path), `-o/--output` (written under
 | `plot_pair_production_losses.py` | `proton-pair-production-continuous-loss-v1` | Bethe-Heitler loss lengths; `--photopion` overlays the photopion table |
 | `plot_optical_depth.py` | `gamma-gamma-optical-depth-v2` | total CMB+EBL+Nitu2021-radio `tau` versus energy, and the gamma-ray horizon versus redshift |
 | `plot_photopion_secondaries.py` | `photopion-secondary-production-rate-v1` | `x^2 R(x)` for gamma rays and neutrinos |
+| `plot_gamma_gamma_pairs.py` | `gamma-gamma-pair-production-rate-v1` | inclusive electron-plus-positron kernel versus the symmetric fraction `u=min(x,1-x)` |
 | `plot_photon_fields.py` | analytic and `data/ebl_*_fiducial.txt` fields | CMB, Nitu2021 radio, both EBL models, and EBL redshift evolution |
 
 ```sh
 ./plot_pair_production_losses.py --photopion --ebl-model saldana2021
 ./plot_optical_depth.py --redshifts 0.1 0.5 1 2 --level 1
+./plot_gamma_gamma_pairs.py --gamma-energy 1e20
 ```
 
 ## Photon-nucleon interactions
@@ -99,6 +102,9 @@ tau = open_table("build/gamma-gamma-optical-depth.gpd")
 print(tau.describe())                              # same summary as gnuprop-table-info
 tau.tau_total("dominguez2011", 1.0e20, 0.5)        # CMB + one EBL + Nitu2021 radio
 tau.horizon_energy_eV([0.1, 0.5, 1.0])             # lowest energy with tau = 1
+
+pairs = open_table("build/gamma-gamma-pair-production.gpd")
+pairs.rate_total("dominguez2011", 1.0e20, 0.1, 0.0) # inclusive e- plus e+
 ```
 
 | Module | Purpose |
