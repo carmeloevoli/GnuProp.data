@@ -148,7 +148,7 @@ def main(argv=None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     add_common_arguments(
-        parser, "photopion-secondary-production.gpd", "05_photopion_secondaries.pdf"
+        parser, "photopion-secondary-production.gpd", "06_photopion_secondaries.pdf"
     )
     parser.add_argument(
         "--ebl-model",

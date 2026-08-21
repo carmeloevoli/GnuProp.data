@@ -43,21 +43,28 @@ Each script takes `--table` (name or path), `-o/--output` (written under
 `figures/`), `--show`, and `--no-usetex`; `--help` lists the rest.
 
 Figures are numbered so they can be referred to by number, and each script
-writes exactly one. The order follows the cascade: the target fields first, then
-what a proton loses, then what it makes, then what becomes of the gamma rays and
-the pairs.
+writes exactly one. The order follows the cascade: the target photon fields and
+the opacity they cause first, then what a proton loses to them, then what it
+makes, then what becomes of the gamma rays and the pairs.
 
 | # | Script | Schema | Shows |
 | --- | --- | --- | --- |
 | 01 | `plot_photon_fields.py` | analytic and `data/ebl_*_fiducial.txt` fields | CMB, Nitu2021 radio and both EBL models at one redshift, over the whole range |
 | 02 | `plot_ebl_evolution.py` | `data/ebl_*_fiducial.txt` | how one EBL model evolves with redshift, with the radio background dashed for scale |
-| 03 | `plot_photopion_losses.py` | `photopion-continuous-loss-v1` | proton and neutron loss lengths, by component and redshift |
-| 04 | `plot_pair_production_losses.py` | `proton-pair-production-continuous-loss-v1` | Bethe-Heitler loss lengths; `--photopion` overlays the photopion table |
-| 05 | `plot_photopion_secondaries.py` | `photopion-secondary-production-rate-v1` | `x^2 R(x)` for gamma rays and neutrinos |
-| 06 | `plot_optical_depth.py` | `gamma-gamma-optical-depth-v2` | total CMB+EBL+Nitu2021-radio `tau` versus energy, and the gamma-ray horizon versus redshift |
+| 03 | `plot_optical_depth.py` | `gamma-gamma-optical-depth-v2` | `tau` from each background separately and their sum, and the gamma-ray horizon versus redshift |
+| 04 | `plot_photopion_losses.py` | `photopion-continuous-loss-v1` | proton and neutron loss lengths, by component and redshift |
+| 05 | `plot_pair_production_losses.py` | `proton-pair-production-continuous-loss-v1` | Bethe-Heitler loss lengths; `--photopion` overlays the photopion table |
+| 06 | `plot_photopion_secondaries.py` | `photopion-secondary-production-rate-v1` | `x^2 R(x)` for gamma rays and neutrinos |
 | 07 | `plot_gamma_gamma_pairs.py` | `gamma-gamma-pair-production-rate-v1` | inclusive electron-plus-positron kernel versus the symmetric fraction `u=min(x,1-x)` |
 | 08 | `plot_inverse_compton_absorption.py` | `inverse-compton-absorption-rate-v1` | electron/positron inverse-Compton scattering mean free paths by radiation component and redshift |
 | 09 | `plot_inverse_compton_secondaries.py` | `inverse-compton-secondary-production-rate-v1` | photon and scattered-lepton source kernels per logarithmic transfer-odds interval |
+
+Figure 03 separates the backgrounds rather than showing only their sum, because
+each owns a range of gamma-ray energy set by its own photon energies through the
+pair-production threshold: the EBL below about 10^13 eV, the CMB through the
+peak at 10^15, and the radio background filling the dip above 10^19 that would
+otherwise look transparent. Its colours match Figure 01, so a field there maps
+onto the opacity it causes.
 
 Figures 01 and 02 plot `e dn/de`, photons per logarithmic energy interval, not
 the `e^2 dn/de` of a conventional SED. An interaction rate integrates the target
