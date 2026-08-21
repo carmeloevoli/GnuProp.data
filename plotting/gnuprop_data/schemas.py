@@ -5,7 +5,7 @@ and exposes the grid together with an interpolator that reproduces the
 corresponding C++ consumer-side reader.  Prose metadata conventions are left as
 plain metadata: the structural contract is what a plot depends on.
 
-The alternative EBL models are never combined. For gamma-gamma tables the
+The alternative EBL models are never combined. For electromagnetic tables the
 ``*_total`` helpers add the selected EBL and the Nitu2021 radio background to
 the CMB component.
 """
@@ -19,6 +19,7 @@ import numpy as np
 
 from .binary import LINEAR, LOGARITHMIC, Table, read_table
 from .interp import GridInterpolator
+from .units import electron_mass_eV
 
 EBL_MODELS = ("saldana2021", "dominguez2011")
 RADIO_MODELS = ("nitu2021",)
@@ -38,6 +39,8 @@ __all__ = [
     "RADIO_MODELS",
     "GammaGammaOpticalDepthTable",
     "GammaGammaPairProductionTable",
+    "InverseComptonAbsorptionTable",
+    "InverseComptonSecondaryProductionTable",
     "PhotoPionLossTable",
     "PhotoPionSecondaryProductionTable",
     "ProtonPairProductionLossTable",
@@ -349,6 +352,230 @@ class GammaGammaOpticalDepthTable(_TableView):
         return result
 
 
+class InverseComptonAbsorptionTable(_TableView):
+    """Per-lepton inverse-Compton scattering destruction rates."""
+
+    SCHEMA = "inverse-compton-absorption-rate-v1"
+    AXES = (
+        ("local_lepton_energy", "eV", LOGARITHMIC),
+        ("redshift", "1", LINEAR),
+    )
+    FIELD_UNIT = "s^-1"
+    COMPONENTS = ("cmb",) + EBL_MODELS + RADIO_MODELS
+
+    def __init__(self, table: Table, method: str = "linear") -> None:
+        super().__init__(table, method=method)
+        if self.metadata.get("rate_convention") != (
+            "local proper-time destruction rate per lepton; no dt/dz factor"
+        ):
+            raise SchemaError(
+                "inverse-Compton table has an unsupported rate convention"
+            )
+        if self.metadata.get("particle_convention") != (
+            "same rate for electron, positron, or their summed distribution; "
+            "no factor two"
+        ):
+            raise SchemaError(
+                "inverse-Compton table has an unsupported particle convention"
+            )
+        if self.energy_eV[0] < electron_mass_eV or self.redshift[0] < 0.0:
+            raise SchemaError("inverse-Compton axes exceed their domains")
+        for component in self.COMPONENTS:
+            values = self.grid(component)
+            if not np.all(np.isfinite(values)) or np.any(values < 0.0):
+                raise SchemaError(
+                    "inverse-Compton absorption rates must be non-negative"
+                )
+
+    @classmethod
+    def field_names(cls) -> Tuple[str, ...]:
+        return tuple(
+            f"lepton_absorption_rate_{component}"
+            for component in cls.COMPONENTS
+        )
+
+    @property
+    def energy_eV(self) -> np.ndarray:
+        """Local total electron or positron energy, including rest energy."""
+        return self._axis(0)
+
+    @property
+    def redshift(self) -> np.ndarray:
+        return self._axis(1)
+
+    def grid(self, component: str) -> np.ndarray:
+        if component not in self.COMPONENTS:
+            raise SchemaError(
+                f"unknown inverse-Compton component '{component}'"
+            )
+        return self._grid(f"lepton_absorption_rate_{component}")
+
+    def rate(self, component: str, lepton_energy_eV, redshift) -> np.ndarray:
+        """Local proper-time destruction rate for one target component."""
+        return self._interpolator(
+            self.grid(component), lepton_energy_eV, redshift
+        )
+
+    def rate_total(
+        self, ebl_model: str, lepton_energy_eV, redshift,
+        radio_model: str = "nitu2021",
+    ) -> np.ndarray:
+        """CMB plus one EBL plus the selected radio background."""
+        _require_ebl_model(ebl_model)
+        _require_radio_model(radio_model)
+        return sum(
+            self.rate(component, lepton_energy_eV, redshift)
+            for component in ("cmb", ebl_model, radio_model)
+        )
+
+
+class InverseComptonSecondaryProductionTable(_TableView):
+    """Photon and scattered-lepton sources from inverse-Compton scattering."""
+
+    SCHEMA = "inverse-compton-secondary-production-rate-v1"
+    AXES = (
+        ("redshift", "1", LINEAR),
+        ("energy_transfer_odds", "1", LOGARITHMIC),
+        ("parent_lepton_energy", "eV", LOGARITHMIC),
+    )
+    FIELD_UNIT = "s^-1"
+    SECONDARIES = ("gamma", "lepton")
+    COMPONENTS = ("cmb",) + EBL_MODELS + RADIO_MODELS
+
+    def __init__(self, table: Table, method: str = "linear") -> None:
+        super().__init__(table, method=method)
+        expected = {
+            "rate_convention": (
+                "local proper-time rate per incident lepton; one photon and "
+                "one charge-preserving outgoing lepton per scattering"
+            ),
+            "particle_convention": (
+                "same kernel for electron, positron, or their summed "
+                "distribution; no factor two"
+            ),
+            "transfer_definition": "o=y/(1-y), 0<y<1",
+            "gamma_mapping": "y=E_gamma/E_parent",
+            "lepton_mapping": "y=1-E_lepton_out/E_parent",
+        }
+        for key, value in expected.items():
+            if self.metadata.get(key) != value:
+                raise SchemaError(
+                    f"inverse-Compton secondary table has an unsupported "
+                    f"{key.replace('_', ' ')}"
+                )
+        if (
+            self.redshift[0] < 0.0
+            or self.energy_transfer_odds[0] <= 0.0
+            or self.parent_energy_eV[0] < 1.0e9
+        ):
+            raise SchemaError(
+                "inverse-Compton secondary axes exceed their domains"
+            )
+        for secondary in self.SECONDARIES:
+            for component in self.COMPONENTS:
+                values = self.grid(secondary, component)
+                if not np.all(np.isfinite(values)) or np.any(values < 0.0):
+                    raise SchemaError(
+                        "inverse-Compton secondary rates must be non-negative"
+                    )
+
+    @classmethod
+    def field_names(cls) -> Tuple[str, ...]:
+        return tuple(
+            f"{secondary}_rate_{component}"
+            for component in cls.COMPONENTS
+            for secondary in cls.SECONDARIES
+        )
+
+    @property
+    def redshift(self) -> np.ndarray:
+        return self._axis(0)
+
+    @property
+    def energy_transfer_odds(self) -> np.ndarray:
+        """``o=y/(1-y)`` where ``y`` is the lepton energy transfer."""
+        return self._axis(1)
+
+    @property
+    def energy_transfer_fraction(self) -> np.ndarray:
+        odds = self.energy_transfer_odds
+        return odds / (1.0 + odds)
+
+    @property
+    def parent_energy_eV(self) -> np.ndarray:
+        """Local total energy of the incident electron or positron."""
+        return self._axis(2)
+
+    @classmethod
+    def field_name(cls, secondary: str, component: str) -> str:
+        if secondary not in cls.SECONDARIES:
+            raise SchemaError(
+                f"unknown inverse-Compton secondary '{secondary}'"
+            )
+        if component not in cls.COMPONENTS:
+            raise SchemaError(
+                f"unknown inverse-Compton component '{component}'"
+            )
+        return f"{secondary}_rate_{component}"
+
+    def grid(self, secondary: str, component: str) -> np.ndarray:
+        """Rate grid indexed as ``(redshift, transfer odds, parent energy)``."""
+        return self._grid(self.field_name(secondary, component))
+
+    def rate(
+        self, secondary: str, component: str, parent_energy_eV,
+        secondary_energy_fraction, redshift,
+    ) -> np.ndarray:
+        """Rate versus ``E_gamma/E_parent`` or ``E_lepton_out/E_parent``.
+
+        For ``secondary="gamma"`` the supplied fraction is the photon energy
+        fraction. For ``secondary="lepton"`` it is the outgoing-lepton energy
+        fraction. Values beyond the stored endpoint coverage return zero.
+        """
+        if secondary not in self.SECONDARIES:
+            raise SchemaError(
+                f"unknown inverse-Compton secondary '{secondary}'"
+            )
+        fraction = np.asarray(secondary_energy_fraction, dtype=float)
+        valid_fraction = (
+            np.isfinite(fraction) & (fraction > 0.0) & (fraction < 1.0)
+        )
+        safe_fraction = np.where(valid_fraction, fraction, 0.5)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            odds = (
+                safe_fraction / (1.0 - safe_fraction)
+                if secondary == "gamma"
+                else (1.0 - safe_fraction) / safe_fraction
+            )
+        valid = (
+            valid_fraction
+            & (odds >= self.energy_transfer_odds[0])
+            & (odds <= self.energy_transfer_odds[-1])
+        )
+        safe_odds = np.where(valid, odds, self.energy_transfer_odds[0])
+        values = self._interpolator(
+            self.grid(secondary, component), redshift, safe_odds,
+            parent_energy_eV,
+        )
+        result = np.where(valid, values, 0.0)
+        return float(result) if result.ndim == 0 else result
+
+    def rate_total(
+        self, secondary: str, ebl_model: str, parent_energy_eV,
+        secondary_energy_fraction, redshift, radio_model: str = "nitu2021",
+    ) -> np.ndarray:
+        """CMB plus one EBL plus the selected radio background."""
+        _require_ebl_model(ebl_model)
+        _require_radio_model(radio_model)
+        return sum(
+            self.rate(
+                secondary, component, parent_energy_eV,
+                secondary_energy_fraction, redshift,
+            )
+            for component in ("cmb", ebl_model, radio_model)
+        )
+
+
 class PhotoPionSecondaryProductionTable(_TableView):
     """``photopion-secondary-production-rate-v1``: gamma and neutrino yields."""
 
@@ -570,6 +797,17 @@ class ScalarTransportTable(_TableView):
              ("symmetric_lepton_energy_fraction", "1", LOGARITHMIC),
              ("gamma_energy", "eV", LOGARITHMIC)),
         ),
+        "inverse_compton_absorption_rate": (
+            "inverse-compton-absorption-rate-v1", "s^-1",
+            (("local_lepton_energy", "eV", LOGARITHMIC),
+             ("redshift", "1", LINEAR)),
+        ),
+        "inverse_compton_secondary_production_rate": (
+            "inverse-compton-secondary-production-rate-v1", "s^-1",
+            (("redshift", "1", LINEAR),
+             ("energy_transfer_odds", "1", LOGARITHMIC),
+             ("parent_lepton_energy", "eV", LOGARITHMIC)),
+        ),
     }
 
     def __init__(self, table: Table, method: str = "linear") -> None:
@@ -633,6 +871,53 @@ class ScalarTransportTable(_TableView):
                 )
             if table.axes[0].nodes[0] < 0.0 or table.axes[1].nodes[-1] > 0.5:
                 raise SchemaError("gamma-gamma pair axes exceed their domains")
+        elif quantity_id == "inverse_compton_absorption_rate":
+            if table.metadata["projectile"] != "electron_positron":
+                raise SchemaError("invalid inverse-Compton projectile identity")
+            if secondary or table.axes[0].nodes[0] < electron_mass_eV:
+                raise SchemaError(
+                    "inverse-Compton table has an invalid particle or energy domain"
+                )
+            if table.metadata.get("rate_convention") != (
+                "local proper-time destruction rate per lepton; no dt/dz factor"
+            ) or table.metadata.get("particle_convention") != (
+                "same rate for electron, positron, or their summed distribution; "
+                "no factor two"
+            ):
+                raise SchemaError(
+                    "inverse-Compton table has unsupported rate conventions"
+                )
+        elif quantity_id == "inverse_compton_secondary_production_rate":
+            if table.metadata["projectile"] != "electron_positron":
+                raise SchemaError("invalid inverse-Compton projectile identity")
+            if secondary not in ("gamma", "electron_positron"):
+                raise SchemaError("invalid inverse-Compton secondary identity")
+            if (
+                table.axes[0].nodes[0] < 0.0
+                or table.axes[1].nodes[0] <= 0.0
+                or table.axes[2].nodes[0] < 1.0e9
+            ):
+                raise SchemaError(
+                    "inverse-Compton secondary table has an invalid domain"
+                )
+            if table.metadata.get("rate_convention") != (
+                "local proper-time rate per incident lepton; one photon and one "
+                "charge-preserving outgoing lepton per scattering"
+            ) or table.metadata.get("particle_convention") != (
+                "same kernel for electron, positron, or their summed distribution; "
+                "no factor two"
+            ) or table.metadata.get("transfer_definition") != (
+                "o=y/(1-y), 0<y<1"
+            ) or table.metadata.get(
+                "gamma_mapping" if secondary == "gamma" else "lepton_mapping"
+            ) != (
+                "y=E_gamma/E_parent"
+                if secondary == "gamma"
+                else "y=1-E_lepton_out/E_parent"
+            ):
+                raise SchemaError(
+                    "inverse-Compton secondary table has unsupported conventions"
+                )
         elif secondary:
             raise SchemaError("non-production scalar table declares a secondary")
 
@@ -687,6 +972,8 @@ _VIEWS = (
     PhotoPionLossTable,
     ProtonPairProductionLossTable,
     GammaGammaOpticalDepthTable,
+    InverseComptonAbsorptionTable,
+    InverseComptonSecondaryProductionTable,
     GammaGammaPairProductionTable,
     PhotoPionSecondaryProductionTable,
 )

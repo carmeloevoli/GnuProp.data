@@ -57,6 +57,48 @@ The value is already the inclusive electron-plus-positron spectrum. Do not
 multiply it by two. Fractions outside `(0,1)` have zero physical rate and
 should be rejected before calling the generic interpolator.
 
+Inverse-Compton pair absorption is a two-dimensional local rate:
+
+```cpp
+const auto ic = gnuprop::data::ScalarTransportTable::read(path);
+ic.require_identity("inverse_compton_absorption_rate", "electron_positron",
+                    "CMB_Dominguez2011_Nitu2021");
+
+const double gamma_ic = ic.value(lepton_energy_eV, redshift); // s^-1
+```
+
+This is a rate per lepton. It applies unchanged when the transported state is
+the sum of electrons and positrons, without a factor of two. It is a scattering
+removal coefficient; use the matching differential source tables as follows:
+
+```cpp
+const auto gamma_source = gnuprop::data::ScalarTransportTable::read(gamma_path);
+gamma_source.require_identity(
+    "inverse_compton_secondary_production_rate", "electron_positron",
+    "CMB_Dominguez2011_Nitu2021", "gamma");
+
+const double x_gamma = gamma_energy_eV / parent_energy_eV;
+const double gamma_odds = x_gamma / (1.0 - x_gamma);
+const double R_gamma = gamma_source.value(
+    redshift, gamma_odds, parent_energy_eV); // s^-1 per d x_gamma
+
+const auto lepton_source =
+    gnuprop::data::ScalarTransportTable::read(lepton_path);
+lepton_source.require_identity(
+    "inverse_compton_secondary_production_rate", "electron_positron",
+    "CMB_Dominguez2011_Nitu2021", "electron_positron");
+
+const double x_out = outgoing_lepton_energy_eV / parent_energy_eV;
+const double lepton_odds = (1.0 - x_out) / x_out;
+const double R_lepton = lepton_source.value(
+    redshift, lepton_odds, parent_energy_eV); // s^-1 per d x_out
+```
+
+The second axis stores the odds of the transferred fraction `y`. Therefore
+`y=x_gamma` for the photon table, while `y=1-x_out` for the outgoing-lepton
+table. Values outside the tabulated odds range are zero physical support, not
+points to clamp to an endpoint.
+
 The supported quantities are:
 
 | `quantity_id` | projectile | optional secondary | unit |
@@ -66,6 +108,8 @@ The supported quantities are:
 | `photopion_secondary_production_rate` | proton | gamma or `all_neutrinos` | `s^-1` |
 | `gamma_gamma_pair_production_rate` | gamma | `electron_positron` | `s^-1` |
 | `gamma_gamma_absorption_rate` | gamma | — | `s^-1` |
+| `inverse_compton_absorption_rate` | `electron_positron` | — | `s^-1` |
+| `inverse_compton_secondary_production_rate` | `electron_positron` | gamma or `electron_positron` | `s^-1` |
 | `gamma_gamma_optical_depth` | gamma | — | `1` |
 
 ## Constant-time axis lookup

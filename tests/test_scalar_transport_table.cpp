@@ -131,6 +131,66 @@ void test_gamma_pair_production_identity() {
         "gamma-gamma pair scalar table cannot be interpolated");
 }
 
+void test_inverse_compton_absorption_identity() {
+  const ScalarTransportTable table(Table(
+      {Axis("local_lepton_energy", "eV", AxisScale::logarithmic,
+            {1.0e9, 1.0e12}),
+       Axis("redshift", "1", AxisScale::linear, {0.0, 1.0})},
+      {Field("value", "s^-1", {1.0, 2.0, 3.0, 4.0})},
+      {{"schema", "scalar-transport-table-v1"},
+       {"source_schema", "inverse-compton-absorption-rate-v1"},
+       {"quantity_id", "inverse_compton_absorption_rate"},
+       {"projectile", "electron_positron"},
+       {"target_photon_field", "CMB_Dominguez2011_Nitu2021"},
+       {"rate_convention",
+        "local proper-time destruction rate per lepton; no dt/dz factor"},
+       {"particle_convention",
+        "same rate for electron, positron, or their summed distribution; no "
+        "factor two"},
+       {"value_interpolation", "hybrid-log-linear"}}));
+  table.require_identity("inverse_compton_absorption_rate", "electron_positron",
+                         "CMB_Dominguez2011_Nitu2021");
+  check(std::isfinite(table.value(std::sqrt(1.0e21), 0.5)),
+        "inverse-Compton scalar table cannot be interpolated");
+}
+
+void test_inverse_compton_secondary_identities() {
+  const auto make_table = [](const std::string &secondary) {
+    return Table(
+        {Axis("redshift", "1", AxisScale::linear, {0.0, 1.0}),
+         Axis("energy_transfer_odds", "1", AxisScale::logarithmic,
+              {1.0e-6, 1.0e6}),
+         Axis("parent_lepton_energy", "eV", AxisScale::logarithmic,
+              {1.0e9, 1.0e15})},
+        {Field("value", "s^-1", {1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0})},
+        {{"schema", "scalar-transport-table-v1"},
+         {"source_schema", "inverse-compton-secondary-production-rate-v1"},
+         {"quantity_id", "inverse_compton_secondary_production_rate"},
+         {"projectile", "electron_positron"},
+         {"secondary", secondary},
+         {"target_photon_field", "CMB_Dominguez2011_Nitu2021"},
+         {"rate_convention",
+          "local proper-time rate per incident lepton; one photon and one "
+          "charge-preserving outgoing lepton per scattering"},
+         {"particle_convention",
+          "same kernel for electron, positron, or their summed distribution; "
+          "no factor two"},
+         {"transfer_definition", "o=y/(1-y), 0<y<1"},
+         {"gamma_mapping", "y=E_gamma/E_parent"},
+         {"lepton_mapping", "y=1-E_lepton_out/E_parent"},
+         {"value_interpolation", "hybrid-log-linear"}});
+  };
+
+  for (const auto *secondary : {"gamma", "electron_positron"}) {
+    const ScalarTransportTable table(make_table(secondary));
+    table.require_identity("inverse_compton_secondary_production_rate",
+                           "electron_positron", "CMB_Dominguez2011_Nitu2021",
+                           secondary);
+    check(std::isfinite(table.value(0.5, 1.0, 1.0e12)),
+          "inverse-Compton secondary scalar table cannot be interpolated");
+  }
+}
+
 void test_irregular_axis_is_rejected() {
   check_throws<std::invalid_argument>(
       [] {
@@ -147,5 +207,7 @@ void test_scalar_transport_table() {
   test_zero_boundary_is_nonnegative();
   test_regular_three_dimensional_table();
   test_gamma_pair_production_identity();
+  test_inverse_compton_absorption_identity();
+  test_inverse_compton_secondary_identities();
   test_irregular_axis_is_rejected();
 }

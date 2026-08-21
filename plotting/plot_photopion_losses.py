@@ -84,7 +84,7 @@ def main(argv=None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     add_common_arguments(
-        parser, "photopion-continuous-loss.gpd", "photopion_losses.pdf"
+        parser, "photopion-continuous-loss.gpd", "03_photopion_losses.pdf"
     )
     parser.add_argument(
         "--redshift", type=float, default=0.0, help="redshift of the left panel"

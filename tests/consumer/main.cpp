@@ -9,10 +9,10 @@
 #include <stdexcept>
 
 int main(int argc, char **argv) {
-  if (argc != 7) {
+  if (argc != 10) {
     std::cerr << "usage: gnuprop_consumer PHOTOPION_LOSS PAIR_LOSS "
                  "SECONDARY GAMMA_PAIR_PRODUCTION OPTICAL_DEPTH "
-                 "ABSORPTION_RATE\n";
+                 "ABSORPTION_RATE PAIR_ABSORPTION_RATE IC_GAMMA IC_LEPTON\n";
     return 2;
   }
   try {
@@ -79,11 +79,46 @@ int main(int argc, char **argv) {
       throw std::runtime_error("gamma absorption rate is not usable");
     }
 
+    const auto pair_absorption = ScalarTransportTable::read(argv[7]);
+    pair_absorption.require_identity("inverse_compton_absorption_rate",
+                                     "electron_positron",
+                                     "CMB_Dominguez2011_Nitu2021");
+    const auto pair_rate =
+        pair_absorption.value(pair_absorption.axis_range(0).second,
+                              pair_absorption.axis_range(1).second);
+    if (!std::isfinite(pair_rate) || pair_rate <= 0.0) {
+      throw std::runtime_error("pair absorption rate is not usable");
+    }
+
+    const auto ic_gamma = ScalarTransportTable::read(argv[8]);
+    ic_gamma.require_identity("inverse_compton_secondary_production_rate",
+                              "electron_positron", "CMB_Dominguez2011_Nitu2021",
+                              "gamma");
+    const auto odds_range = ic_gamma.axis_range(1);
+    const auto odds = std::sqrt(odds_range.first * odds_range.second);
+    const auto ic_gamma_rate = ic_gamma.value(
+        ic_gamma.axis_range(0).first, odds, ic_gamma.axis_range(2).second);
+    if (!std::isfinite(ic_gamma_rate) || ic_gamma_rate <= 0.0) {
+      throw std::runtime_error("inverse-Compton photon source is not usable");
+    }
+
+    const auto ic_lepton = ScalarTransportTable::read(argv[9]);
+    ic_lepton.require_identity(
+        "inverse_compton_secondary_production_rate", "electron_positron",
+        "CMB_Dominguez2011_Nitu2021", "electron_positron");
+    const auto ic_lepton_rate = ic_lepton.value(
+        ic_lepton.axis_range(0).first, odds, ic_lepton.axis_range(2).second);
+    if (!std::isfinite(ic_lepton_rate) || ic_lepton_rate <= 0.0) {
+      throw std::runtime_error("inverse-Compton lepton source is not usable");
+    }
+
     std::cout << "consumer read beta=" << beta << " s^-1, pair_beta="
               << pair_beta << " s^-1, production=" << production
               << " s^-1, gamma_pair_rate=" << gamma_pair_rate
               << " s^-1, tau=" << tau << ", and gamma_rate=" << gamma_rate
-              << " s^-1\n";
+              << " s^-1, pair_rate=" << pair_rate
+              << " s^-1, IC gamma source=" << ic_gamma_rate
+              << " s^-1, and IC lepton source=" << ic_lepton_rate << " s^-1\n";
     return 0;
   } catch (const std::exception &error) {
     std::cerr << "gnuprop_consumer: " << error.what() << '\n';

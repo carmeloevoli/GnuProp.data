@@ -22,6 +22,13 @@ GnuProp.data separates four responsibilities that should evolve independently:
    similarly separates the Aharonian-Atoyan-Nagapetyan spectrum from the
    photon-field convolution. Photon fields may expose interpolation knots so a
    stiff integrator can split its quadrature domain at model boundaries.
+   Inverse-Compton pair absorption separates the replaceable total cross
+   section (`KleinNishinaCrossSection`) from its isotropic photon-field
+   convolution.
+   Its source term independently separates the replaceable differential model
+   (`InverseComptonSecondaryModel`) from the photon-field convolution. The
+   default `Jones1968InverseComptonKernel` feeds both the gamma and outgoing
+   charge-preserving lepton tables, preventing inconsistent collision terms.
 4. **Table generation and storage** perform integrations on explicit grids and
    serialize validated `data::Table` objects. The first generator produces
    proton and neutron photopion continuous-loss rates on an energy-redshift
@@ -38,6 +45,11 @@ GnuProp.data separates four responsibilities that should evolve independently:
    electron-plus-positron kernel on `(z,u,E_gamma)`, with
    `u=min(x,1-x)`, and keeps CMB, both alternative EBL models, and Nitu2021
    radio separate.
+   The pair-absorption generator emits the local inverse-Compton destruction
+   rate on `(E_e,z)`. The matching secondary generator emits gamma and
+   scattered-lepton source rates on `(z,o,E_e)`, where `o=y/(1-y)` and `y` is
+   the transferred energy fraction. Their number and energy closure is tested
+   as one conservative collision operator.
 
 Generator outputs are multi-field master tables and may preserve irregular
 model grids. The publisher is the consumer boundary: it writes one scalar

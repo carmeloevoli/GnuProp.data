@@ -22,13 +22,15 @@ struct SchemaInfo {
   const char* schema;
 };
 
-constexpr std::array<SchemaInfo, 6> kSchemas = {{
+constexpr std::array<SchemaInfo, 8> kSchemas = {{
     {"photopion-continuous-loss-v1"},
     {"proton-pair-production-continuous-loss-v1"},
     {"gamma-gamma-optical-depth-v2"},
     {"gamma-gamma-absorption-rate-v1"},
     {"photopion-secondary-production-rate-v1"},
     {"gamma-gamma-pair-production-rate-v1"},
+    {"inverse-compton-absorption-rate-v1"},
+    {"inverse-compton-secondary-production-rate-v1"},
 }};
 
 const SchemaInfo& find_schema(const std::string& schema) {
@@ -51,7 +53,7 @@ struct QuantityInfo {
   const char* secondary_filename;
 };
 
-constexpr std::array<QuantityInfo, 8> kQuantities = {{
+constexpr std::array<QuantityInfo, 11> kQuantities = {{
     {"photopion-continuous-loss-v1", "proton_beta",
      "photopion-continuous-loss", "photopion_fractional_energy_loss_rate",
      "proton photopion fractional energy-loss rate", "proton", "", ""},
@@ -80,6 +82,20 @@ constexpr std::array<QuantityInfo, 8> kQuantities = {{
      "gamma-gamma-pair-production", "gamma_gamma_pair_production_rate",
      "inclusive gamma-gamma electron plus positron production rate", "gamma",
      "electron_positron", "electron-positron"},
+    {"inverse-compton-absorption-rate-v1", "lepton_absorption_rate",
+     "inverse-compton-absorption-rate", "inverse_compton_absorption_rate",
+     "local electron or positron inverse-Compton scattering absorption rate",
+     "electron_positron", "", ""},
+    {"inverse-compton-secondary-production-rate-v1", "gamma_rate",
+     "inverse-compton-secondary-production",
+     "inverse_compton_secondary_production_rate",
+     "inverse-Compton scattered-photon production rate", "electron_positron",
+     "gamma", "gamma"},
+    {"inverse-compton-secondary-production-rate-v1", "lepton_rate",
+     "inverse-compton-secondary-production",
+     "inverse_compton_secondary_production_rate",
+     "inverse-Compton scattered-lepton redistribution rate",
+     "electron_positron", "electron_positron", "electron-positron"},
 }};
 
 const QuantityInfo& find_quantity(const std::string& source_schema,
@@ -96,7 +112,9 @@ const QuantityInfo& find_quantity(const std::string& source_schema,
 }
 
 std::string identity_filename(const QuantityInfo& quantity) {
-  auto result = std::string(quantity.projectile);
+  auto result = std::string(quantity.projectile) == "electron_positron"
+                    ? std::string("electron-positron")
+                    : std::string(quantity.projectile);
   if (*quantity.secondary != '\0') {
     result += "_to_";
     result += quantity.secondary_filename;
@@ -580,8 +598,9 @@ std::string describe_published_directory(
             "and radiation field. The file name states\n"
          << "the radiation field: `_CMB` for the microwave background alone,\n"
          << "`_<EblModel>` for that extragalactic background light alone, and\n"
-         << "`_Nitu2021` for the radio background. Gamma tables also provide\n"
-         << "`_CMB_<EblModel>_Nitu2021` for the complete summed target. **The\n"
+         << "`_Nitu2021` for the radio background. Electromagnetic tables with\n"
+         << "that component also provide `_CMB_<EblModel>_Nitu2021` for the complete\n"
+         << "summed target. **The\n"
          << "two EBL models are alternatives and are never summed with each other.**\n\n"
          << "Only the scalar field is stored. Regular axes are reconstructed "
             "from minimum, maximum, node count, and coordinate step in the "

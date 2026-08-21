@@ -26,6 +26,9 @@ photopion-secondary-production_proton_to_all-neutrinos_CMB_Dominguez2011.gpd
 gamma-gamma-optical-depth_gamma_CMB_Dominguez2011_Nitu2021.gpd
 gamma-gamma-absorption-rate_gamma_CMB_Dominguez2011_Nitu2021.gpd
 gamma-gamma-pair-production_gamma_to_electron-positron_CMB_Dominguez2011_Nitu2021.gpd
+inverse-compton-absorption-rate_electron-positron_CMB_Dominguez2011_Nitu2021.gpd
+inverse-compton-secondary-production_electron-positron_to_gamma_CMB_Dominguez2011_Nitu2021.gpd
+inverse-compton-secondary-production_electron-positron_to_electron-positron_CMB_Dominguez2011_Nitu2021.gpd
 ```
 
 This is the logical column layout of a rank-N file:
@@ -62,7 +65,8 @@ The two EBL models are alternatives and are never summed with one another. A
 transport code normally selects one ready-to-use `_CMB_<EblModel>` file, so no
 component lookup or run-time addition is needed.
 
-Gamma-gamma quantities additionally include the Nitu2021 radio background:
+Gamma and electron/positron electromagnetic quantities additionally include
+the Nitu2021 radio background:
 
 | suffix | contents |
 | --- | --- |
@@ -70,10 +74,11 @@ Gamma-gamma quantities additionally include the Nitu2021 radio background:
 | `_CMB_Nitu2021` | CMB plus the radio background |
 | `_CMB_Dominguez2011_Nitu2021`, `_CMB_Saldana2021_Nitu2021` | complete CMB plus one EBL plus radio target |
 
-Together with the five variants above, this gives nine gamma targets. A gamma
-transport code normally selects a complete `_CMB_<EblModel>_Nitu2021` rate.
+Together with the five variants above, this gives nine electromagnetic
+targets. A transport code normally selects a complete
+`_CMB_<EblModel>_Nitu2021` rate.
 
-The complete set has 52 files:
+The complete set has 79 files:
 
 | quantity | identities | targets | files |
 | --- | --- | ---: | ---: |
@@ -83,6 +88,8 @@ The complete set has 52 files:
 | gamma-gamma optical depth | gamma | 9 | 9 |
 | local gamma-gamma absorption rate | gamma | 9 | 9 |
 | gamma-gamma electron-plus-positron production | gamma to electron+positron | 9 | 9 |
+| inverse-Compton scattering absorption | electron or positron | 9 | 9 |
+| inverse-Compton secondary production | electron/positron to gamma; electron/positron to same-charge lepton | 9 each | 18 |
 
 ## Master tables and exact sums
 
@@ -110,6 +117,8 @@ arrays. The publisher checks this and aborts if their grids or values differ.
 | gamma-gamma absorption rate | local gamma energy, redshift | 141 x 79 |
 | photopion secondary production | redshift, energy fraction, proton energy | 79 x 384 x 144 |
 | gamma-gamma pair production | redshift, symmetric lepton fraction, local gamma energy | 79 x 384 x 141 |
+| inverse-Compton pair absorption | local lepton energy, redshift | 141 x 79 |
+| inverse-Compton secondary production | redshift, energy-transfer odds, parent-lepton energy | 79 x 384 x 141 |
 
 Nucleon energies span `10^15`--`10^23 eV`, gamma energies
 `10^9`--`10^23 eV`, and secondary parent-proton energies
@@ -117,6 +126,14 @@ Nucleon energies span `10^15`--`10^23 eV`, gamma energies
 The gamma-gamma pair fraction is `u=min(x,1-x)`, with
 `x=E_lepton/E_gamma`, and spans `10^-14`--`0.5`; the stored rate already
 includes both the electron and positron.
+Inverse-Compton absorption uses the same `10^9`--`10^23 eV` local-energy range;
+its rate is per lepton and applies unchanged to a summed electron-plus-positron
+state.
+The inverse-Compton source axis spans transferred fractions from `10^-14` to
+`1-10^-14`, represented as logarithmic odds `o=y/(1-y)`. For photons,
+`y=E_gamma/E_parent`; for outgoing leptons,
+`y=1-E_lepton,out/E_parent`. Each source table is per incident lepton and
+contains no implicit electron/positron factor two.
 
 ## Sidecars and reading
 

@@ -103,7 +103,7 @@ def main(argv=None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     add_common_arguments(
-        parser, "proton-pair-production-loss.gpd", "pair_production_losses.pdf"
+        parser, "proton-pair-production-loss.gpd", "04_pair_production_losses.pdf"
     )
     parser.add_argument(
         "--ebl-model",

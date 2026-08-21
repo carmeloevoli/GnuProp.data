@@ -114,6 +114,67 @@ Table gamma_pair_master() {
        {"nitu2021_source", "Nitu et al. 2021"}});
 }
 
+Table inverse_compton_master() {
+  return Table(
+      {Axis("local_lepton_energy", "eV", AxisScale::logarithmic,
+            {1.0e9, 1.0e12}),
+       Axis("redshift", "1", AxisScale::linear, {0.0, 1.0})},
+      {Field("lepton_absorption_rate_cmb", "s^-1", {1.0, 2.0, 3.0, 4.0}),
+       Field("lepton_absorption_rate_saldana2021", "s^-1",
+             {0.1, 0.2, 0.3, 0.4}),
+       Field("lepton_absorption_rate_dominguez2011", "s^-1",
+             {0.01, 0.02, 0.03, 0.04}),
+       Field("lepton_absorption_rate_nitu2021", "s^-1",
+             {0.001, 0.002, 0.003, 0.004})},
+      {{"schema", "inverse-compton-absorption-rate-v1"},
+       {"rate_convention",
+        "local proper-time destruction rate per lepton; no dt/dz factor"},
+       {"particle_convention",
+        "same rate for electron, positron, or their summed distribution; no "
+        "factor two"},
+       {"cmb_source", "Fixsen 2009"},
+       {"saldana2021_source", "Saldana-Lopez et al. 2021"},
+       {"dominguez2011_source", "Dominguez et al. 2011"},
+       {"nitu2021_source", "Nitu et al. 2021"}});
+}
+
+Table inverse_compton_secondary_master() {
+  return Table(
+      {Axis("redshift", "1", AxisScale::linear, {0.0, 1.0}),
+       Axis("energy_transfer_odds", "1", AxisScale::logarithmic,
+            {1.0e-4, 1.0e4}),
+       Axis("parent_lepton_energy", "eV", AxisScale::logarithmic,
+            {1.0e9, 1.0e12})},
+      {Field("gamma_rate_cmb", "s^-1", {1, 2, 3, 4, 5, 6, 7, 8}),
+       Field("lepton_rate_cmb", "s^-1", {2, 3, 4, 5, 6, 7, 8, 9}),
+       Field("gamma_rate_saldana2021", "s^-1",
+             {.1, .2, .3, .4, .5, .6, .7, .8}),
+       Field("lepton_rate_saldana2021", "s^-1",
+             {.2, .3, .4, .5, .6, .7, .8, .9}),
+       Field("gamma_rate_dominguez2011", "s^-1",
+             {.01, .02, .03, .04, .05, .06, .07, .08}),
+       Field("lepton_rate_dominguez2011", "s^-1",
+             {.02, .03, .04, .05, .06, .07, .08, .09}),
+       Field("gamma_rate_nitu2021", "s^-1",
+             {.001, .002, .003, .004, .005, .006, .007, .008}),
+       Field("lepton_rate_nitu2021", "s^-1",
+             {.002, .003, .004, .005, .006, .007, .008, .009})},
+      {{"schema", "inverse-compton-secondary-production-rate-v1"},
+       {"rate_convention",
+        "local proper-time rate per incident lepton; one photon and one "
+        "charge-preserving outgoing lepton per scattering"},
+       {"particle_convention",
+        "same kernel for electron, positron, or their summed distribution; no "
+        "factor two"},
+       {"transfer_definition", "o=y/(1-y), 0<y<1"},
+       {"gamma_mapping", "y=E_gamma/E_parent"},
+       {"lepton_mapping", "y=1-E_lepton_out/E_parent"},
+       {"cmb_source", "Fixsen 2009"},
+       {"saldana2021_source", "Saldana-Lopez et al. 2021"},
+       {"dominguez2011_source", "Dominguez et al. 2011"},
+       {"nitu2021_source", "Nitu et al. 2021"}});
+}
+
 std::string metadata(const Table &table, const std::string &key) {
   const auto entry = table.metadata().find(key);
   return entry == table.metadata().end() ? std::string() : entry->second;
@@ -310,6 +371,77 @@ void test_gamma_pair_production_is_published() {
   }
 }
 
+void test_inverse_compton_absorption_is_published() {
+  const auto published =
+      gnuprop::data::publish_tables(inverse_compton_master(), "ic.gpd");
+  check(published.size() == 9,
+        "an inverse-Compton master must publish nine target variants");
+  const auto &full =
+      find(published, "inverse-compton-absorption-rate_electron-positron_"
+                      "CMB_Dominguez2011_Nitu2021");
+  check(metadata(full.table, "quantity_id") ==
+                "inverse_compton_absorption_rate" &&
+            metadata(full.table, "projectile") == "electron_positron" &&
+            metadata(full.table, "secondary").empty(),
+        "published inverse-Compton identity is incomplete");
+  const auto &cmb =
+      find(published, "inverse-compton-absorption-rate_electron-positron_CMB")
+          .table.fields()[0].values();
+  const auto &ebl =
+      find(published,
+           "inverse-compton-absorption-rate_electron-positron_Dominguez2011")
+          .table.fields()[0].values();
+  const auto &radio =
+      find(published,
+           "inverse-compton-absorption-rate_electron-positron_Nitu2021")
+          .table.fields()[0].values();
+  for (std::size_t cell = 0; cell < cmb.size(); ++cell) {
+    check(full.table.fields()[0].values()[cell] ==
+              cmb[cell] + ebl[cell] + radio[cell],
+          "published inverse-Compton target sum is not exact");
+  }
+}
+
+void test_inverse_compton_secondaries_are_published() {
+  const auto published = gnuprop::data::publish_tables(
+      inverse_compton_secondary_master(), "ic-secondary.gpd");
+  check(published.size() == 18,
+        "inverse-Compton secondaries must publish two identities for nine "
+        "targets");
+  const auto &gamma = find(
+      published,
+      "inverse-compton-secondary-production_electron-positron_to_gamma_"
+      "CMB_Dominguez2011_Nitu2021");
+  const auto &lepton = find(
+      published,
+      "inverse-compton-secondary-production_electron-positron_to_"
+      "electron-positron_CMB_Dominguez2011_Nitu2021");
+  check(metadata(gamma.table, "quantity_id") ==
+                "inverse_compton_secondary_production_rate" &&
+            metadata(gamma.table, "projectile") == "electron_positron" &&
+            metadata(gamma.table, "secondary") == "gamma" &&
+            metadata(lepton.table, "secondary") == "electron_positron",
+        "published inverse-Compton secondary identities are incomplete");
+
+  for (const auto *secondary : {"gamma", "electron-positron"}) {
+    const auto prefix = std::string(
+        "inverse-compton-secondary-production_electron-positron_to_") +
+                        secondary;
+    const auto &cmb = find(published, prefix + "_CMB").table.fields()[0].values();
+    const auto &ebl =
+        find(published, prefix + "_Dominguez2011").table.fields()[0].values();
+    const auto &radio =
+        find(published, prefix + "_Nitu2021").table.fields()[0].values();
+    const auto &full =
+        find(published, prefix + "_CMB_Dominguez2011_Nitu2021")
+            .table.fields()[0].values();
+    for (std::size_t cell = 0; cell < full.size(); ++cell) {
+      check(full[cell] == cmb[cell] + ebl[cell] + radio[cell],
+            "published inverse-Compton secondary sum is not exact");
+    }
+  }
+}
+
 void test_sidecar_reports_the_grid() {
   const auto published = gnuprop::data::publish_tables(pair_master(), "pair.gpd");
   const auto &table =
@@ -405,6 +537,8 @@ void test_published_tables() {
   test_photopion_uses_its_declared_model();
   test_radio_background_combinations();
   test_gamma_pair_production_is_published();
+  test_inverse_compton_absorption_is_published();
+  test_inverse_compton_secondaries_are_published();
   test_sidecar_reports_the_grid();
   test_sidecar_reports_zeros_below_threshold();
   test_index_lists_every_table();

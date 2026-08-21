@@ -29,6 +29,10 @@ The first production path provides:
 - Aharonian-Atoyan-Nagapetyan differential gamma-gamma pair-production
   kernels for inclusive electron-plus-positron injection, with the CMB, both
   fiducial EBL models, and Nitu2021 radio component kept separate;
+- Klein-Nishina inverse-Compton scattering absorption rates for electrons and
+  positrons on the CMB, both fiducial EBL models, and Nitu2021 radio field;
+- differential inverse-Compton photon and charge-preserving scattered-lepton
+  source kernels using the Jones (1968) isotropic Klein-Nishina spectrum;
 - a table inspection command and dependency-free tests.
 
 ## Scope of this release
@@ -39,7 +43,7 @@ neutrinos they make, with the limits stated rather than implied:
 | Particle | Covered | Not covered |
 | --- | --- | --- |
 | Protons and neutrons | photopion continuous losses; proton Bethe-Heitler pair production | nuclei and photodisintegration; the `Z^2/A` nuclear scaling is deliberately not applied |
-| Gamma rays and pairs | local `gamma-gamma` absorption rates, line-of-sight optical depths, and differential electron-plus-positron injection kernels | inverse Compton and electromagnetic-cascade evolution |
+| Gamma rays and pairs | local `gamma-gamma` absorption rates, line-of-sight optical depths, differential electron-plus-positron injection, and inverse-Compton removal plus gamma/electron redistribution kernels | synchrotron losses and complete electromagnetic-cascade evolution |
 | Neutrinos | photopion production, flavour-summed at the source | flavour mixing over the propagation baseline; the separate electron and muon channels exist in the model but are not tabulated |
 
 Loss rates are local proper-time rates: adiabatic losses and any `dt/dz` are
@@ -157,6 +161,30 @@ This table likewise keeps `proton_beta_cmb`, `proton_beta_saldana2021`, and
 `proton_beta_dominguez2011` separate. Each beta is a local proper-time rate in
 `s^-1`.
 
+Generate the inverse-Compton scattering destruction rate used by GnuProp's
+pair transport equation:
+
+```sh
+build/gnuprop-generate-pair-absorption \
+  --data-dir data \
+  --output inverse-compton-absorption-rate.gpd
+```
+
+The rate is per electron or positron and also applies unchanged to a state
+holding their sum. It is a Boltzmann absorption coefficient, not a continuous
+loss rate. Generate its matching differential source kernels with:
+
+```sh
+build/gnuprop-generate-inverse-compton-secondaries \
+  --data-dir data \
+  --output inverse-compton-secondary-production.gpd
+```
+
+The source master contains photon and charge-preserving outgoing-lepton rates
+on the same logarithmic transfer-odds axis. The publisher separates them into
+explicit `electron-positron_to_gamma` and
+`electron-positron_to_electron-positron` transport identities.
+
 Generate photopion gamma and neutrino production rates in the downstream
 `(z,x,E_p)` layout:
 
@@ -197,6 +225,8 @@ See [the official table set](docs/official-tables.md),
 [photopion secondary production](docs/photopion-secondary-production.md),
 [proton pair-production losses](docs/proton-pair-production-loss.md),
 [gamma-ray optical depth](docs/gamma-gamma-optical-depth.md),
-[gamma-gamma pair production](docs/gamma-gamma-pair-production.md), and
+[gamma-gamma pair production](docs/gamma-gamma-pair-production.md),
+[inverse-Compton pair absorption](docs/inverse-compton-absorption.md),
+[inverse-Compton secondary production](docs/inverse-compton-secondary-production.md), and
 [binary format](docs/binary-format.md) for the public contracts and physics
 conventions.

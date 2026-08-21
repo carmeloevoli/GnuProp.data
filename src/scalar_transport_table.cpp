@@ -1,6 +1,7 @@
 #include "gnuprop/data/scalar_transport_table.hpp"
 
 #include "gnuprop/data/binary_table.hpp"
+#include "gnuprop/physics/constants.hpp"
 
 #include <algorithm>
 #include <array>
@@ -32,7 +33,7 @@ struct QuantitySpec {
   bool requires_secondary;
 };
 
-constexpr std::array<QuantitySpec, 6> quantity_specs = {{
+constexpr std::array<QuantitySpec, 8> quantity_specs = {{
     {"photopion_fractional_energy_loss_rate",
      "photopion-continuous-loss-v1", "s^-1", "", // proton or neutron
      {{{"nucleon_energy", "eV", AxisScale::logarithmic},
@@ -68,6 +69,19 @@ constexpr std::array<QuantitySpec, 6> quantity_specs = {{
      {{{"redshift", "1", AxisScale::linear},
        {"symmetric_lepton_energy_fraction", "1", AxisScale::logarithmic},
        {"gamma_energy", "eV", AxisScale::logarithmic}}},
+     3, true},
+    {"inverse_compton_absorption_rate",
+     "inverse-compton-absorption-rate-v1", "s^-1", "electron_positron",
+     {{{"local_lepton_energy", "eV", AxisScale::logarithmic},
+       {"redshift", "1", AxisScale::linear},
+       {"", "", AxisScale::linear}}},
+     2, false},
+    {"inverse_compton_secondary_production_rate",
+     "inverse-compton-secondary-production-rate-v1", "s^-1",
+     "electron_positron",
+     {{{"redshift", "1", AxisScale::linear},
+       {"energy_transfer_odds", "1", AxisScale::logarithmic},
+       {"parent_lepton_energy", "eV", AxisScale::logarithmic}}},
      3, true},
 }};
 
@@ -156,7 +170,10 @@ ScalarTransportTable::ScalarTransportTable(Table table)
     const auto valid_pair =
         quantity_id_ == "gamma_gamma_pair_production_rate" &&
         secondary_ == "electron_positron";
-    if (!valid_photopion && !valid_pair) {
+    const auto valid_inverse_compton =
+        quantity_id_ == "inverse_compton_secondary_production_rate" &&
+        (secondary_ == "gamma" || secondary_ == "electron_positron");
+    if (!valid_photopion && !valid_pair && !valid_inverse_compton) {
       throw std::invalid_argument(
           "scalar production table declares an invalid secondary");
     }
@@ -178,6 +195,49 @@ ScalarTransportTable::ScalarTransportTable(Table table)
       throw std::invalid_argument(
           "gamma-gamma pair table has an invalid domain or multiplicity "
           "convention");
+    }
+  }
+  if (quantity_id_ == "inverse_compton_absorption_rate") {
+    const auto &rate_convention = require_metadata(table_, "rate_convention");
+    const auto &particle_convention =
+        require_metadata(table_, "particle_convention");
+    if (rate_convention !=
+            "local proper-time destruction rate per lepton; no dt/dz factor" ||
+        particle_convention !=
+            "same rate for electron, positron, or their summed distribution; "
+            "no factor two" ||
+        table_.axes()[0].nodes().front() <
+            gnuprop::physics::constants::electron_mass_eV) {
+      throw std::invalid_argument(
+          "inverse-Compton scalar table has an invalid particle or rate "
+          "convention");
+    }
+  }
+  if (quantity_id_ == "inverse_compton_secondary_production_rate") {
+    const auto &rate_convention = require_metadata(table_, "rate_convention");
+    const auto &particle_convention =
+        require_metadata(table_, "particle_convention");
+    const auto &transfer_definition =
+        require_metadata(table_, "transfer_definition");
+    const auto &secondary_mapping = require_metadata(
+        table_, secondary_ == "gamma" ? "gamma_mapping" : "lepton_mapping");
+    const auto expected_mapping = secondary_ == "gamma"
+                                      ? "y=E_gamma/E_parent"
+                                      : "y=1-E_lepton_out/E_parent";
+    if (rate_convention !=
+            "local proper-time rate per incident lepton; one photon and one "
+            "charge-preserving outgoing lepton per scattering" ||
+        particle_convention !=
+            "same kernel for electron, positron, or their summed distribution; "
+            "no factor two" ||
+        transfer_definition != "o=y/(1-y), 0<y<1" ||
+        secondary_mapping != expected_mapping ||
+        table_.axes()[0].nodes().front() < 0.0 ||
+        table_.axes()[1].nodes().front() <= 0.0 ||
+        table_.axes()[2].nodes().front() < 1.0e9) {
+      throw std::invalid_argument(
+          "inverse-Compton secondary scalar table has an invalid convention "
+          "or domain");
     }
   }
   if (table_.fields().size() != 1 || table_.fields()[0].name() != "value" ||

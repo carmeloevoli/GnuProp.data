@@ -8,7 +8,9 @@ gamma + gamma_background -> electron + positron
 ```
 
 as an inclusive electron-plus-positron source kernel. It does not evolve the
-produced leptons or include inverse Compton regeneration.
+produced leptons. The inverse-Compton absorption and secondary-production
+tables provide the matching regeneration terms when cascade evolution is
+enabled.
 
 ## Differential cross section
 

@@ -27,6 +27,8 @@ from gnuprop_data import (  # noqa: E402
     BinaryTableError,
     GammaGammaOpticalDepthTable,
     GammaGammaPairProductionTable,
+    InverseComptonAbsorptionTable,
+    InverseComptonSecondaryProductionTable,
     PhotoPionLossTable,
     ProtonPairProductionLossTable,
     SchemaError,
@@ -170,6 +172,87 @@ def gamma_pair_bytes(
                 "local proper-time rate; electron and positron multiplicity "
                 "included"
             ),
+        },
+    )
+
+
+def inverse_compton_bytes(
+    energies=(1.0e9, 1.0e12, 1.0e15), redshifts=(0.0, 1.0, 2.0),
+    particle_convention=(
+        "same rate for electron, positron, or their summed distribution; "
+        "no factor two"
+    ),
+):
+    """A minimal inverse-Compton pair-absorption master."""
+    energy = np.asarray(energies)
+    redshift = np.asarray(redshifts)
+    base = (energy[:, None] / 1.0e9) ** -0.25 * (
+        1.0 + redshift[None, :]
+    )
+    fields = [
+        ("lepton_absorption_rate_cmb", "s^-1", 0.5 * base),
+        ("lepton_absorption_rate_saldana2021", "s^-1", 0.2 * base),
+        ("lepton_absorption_rate_dominguez2011", "s^-1", 0.25 * base),
+        ("lepton_absorption_rate_nitu2021", "s^-1", 0.05 * base),
+    ]
+    return encode_table(
+        [
+            ("local_lepton_energy", "eV", LOGARITHMIC, energy),
+            ("redshift", "1", LINEAR, redshift),
+        ],
+        fields,
+        {
+            "schema": "inverse-compton-absorption-rate-v1",
+            "rate_convention": (
+                "local proper-time destruction rate per lepton; no dt/dz factor"
+            ),
+            "particle_convention": particle_convention,
+        },
+    )
+
+
+def inverse_compton_secondary_bytes(
+    energies=(1.0e9, 1.0e12), odds=(1.0e-4, 1.0, 1.0e4),
+    redshifts=(0.0, 1.0), transfer_definition="o=y/(1-y), 0<y<1",
+):
+    """A minimal inverse-Compton photon and scattered-lepton source master."""
+    energy = np.asarray(energies)
+    odds = np.asarray(odds)
+    redshift = np.asarray(redshifts)
+    base = (
+        (1.0 + redshift[:, None, None])
+        * odds[None, :, None] ** 0.1
+        * (energy[None, None, :] / 1.0e9) ** 0.25
+    )
+    fields = []
+    for component, weight in (
+        ("cmb", 0.5),
+        ("saldana2021", 0.2),
+        ("dominguez2011", 0.25),
+        ("nitu2021", 0.05),
+    ):
+        fields.append((f"gamma_rate_{component}", "s^-1", weight * base))
+        fields.append((f"lepton_rate_{component}", "s^-1", 2.0 * weight * base))
+    return encode_table(
+        [
+            ("redshift", "1", LINEAR, redshift),
+            ("energy_transfer_odds", "1", LOGARITHMIC, odds),
+            ("parent_lepton_energy", "eV", LOGARITHMIC, energy),
+        ],
+        fields,
+        {
+            "schema": "inverse-compton-secondary-production-rate-v1",
+            "rate_convention": (
+                "local proper-time rate per incident lepton; one photon and one "
+                "charge-preserving outgoing lepton per scattering"
+            ),
+            "particle_convention": (
+                "same kernel for electron, positron, or their summed distribution; "
+                "no factor two"
+            ),
+            "transfer_definition": transfer_definition,
+            "gamma_mapping": "y=E_gamma/E_parent",
+            "lepton_mapping": "y=1-E_lepton_out/E_parent",
         },
     )
 
@@ -330,6 +413,59 @@ class BinaryFormatTest(unittest.TestCase):
             "electron_positron",
         )
         self.assertGreater(view.value(0.5, fraction[1], 1.0e15), 0.0)
+
+    def test_opens_a_compact_inverse_compton_secondary_table(self):
+        redshift = np.linspace(0.0, 1.0, 2)
+        odds = np.geomspace(1.0e-6, 1.0e6, 3)
+        energy = np.geomspace(1.0e9, 1.0e15, 2)
+        values = (
+            (1.0 + redshift[:, None, None])
+            * odds[None, :, None] ** 0.1
+            * (energy[None, None, :] / 1.0e9) ** 0.25
+        )
+        payload = encode_table(
+            [
+                ("redshift", "1", LINEAR, redshift),
+                ("energy_transfer_odds", "1", LOGARITHMIC, odds),
+                ("parent_lepton_energy", "eV", LOGARITHMIC, energy),
+            ],
+            [("value", "s^-1", values)],
+            {
+                "schema": "scalar-transport-table-v1",
+                "source_schema": (
+                    "inverse-compton-secondary-production-rate-v1"
+                ),
+                "quantity_id": (
+                    "inverse_compton_secondary_production_rate"
+                ),
+                "projectile": "electron_positron",
+                "secondary": "gamma",
+                "target_photon_field": "CMB_Dominguez2011_Nitu2021",
+                "rate_convention": (
+                    "local proper-time rate per incident lepton; one photon "
+                    "and one charge-preserving outgoing lepton per scattering"
+                ),
+                "particle_convention": (
+                    "same kernel for electron, positron, or their summed "
+                    "distribution; no factor two"
+                ),
+                "transfer_definition": "o=y/(1-y), 0<y<1",
+                "gamma_mapping": "y=E_gamma/E_parent",
+                "lepton_mapping": "y=1-E_lepton_out/E_parent",
+                "value_interpolation": "hybrid-log-linear",
+            },
+            flags=3,
+            minor=1,
+            compact_axes=True,
+        )
+        view = open_table(self.write(payload))
+        view.require_identity(
+            "inverse_compton_secondary_production_rate",
+            "electron_positron",
+            "CMB_Dominguez2011_Nitu2021",
+            "gamma",
+        )
+        self.assertGreater(view.value(0.5, 1.0, 1.0e12), 0.0)
 
     def test_rejects_foreign_magic(self):
         with self.assertRaises(BinaryTableError):
@@ -524,6 +660,104 @@ class GammaGammaPairProductionSchemaTest(unittest.TestCase):
         self.assertEqual(self.table.rate("cmb", 1.0e15, 1.0, 0.0), 0.0)
         self.assertEqual(self.table.rate("cmb", 1.0e15, 1.0e-8, 0.0), 0.0)
         self.assertEqual(self.table.rate("cmb", 1.0e15, np.nan, 0.0), 0.0)
+
+
+class InverseComptonAbsorptionSchemaTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(__file__).with_name("_scratch")
+        self.directory.mkdir(exist_ok=True)
+        self.path = self.directory / "inverse-compton.gpd"
+        self.path.write_bytes(inverse_compton_bytes())
+        self.table = InverseComptonAbsorptionTable.read(self.path)
+
+    def tearDown(self):
+        self.path.unlink()
+        if not any(self.directory.iterdir()):
+            self.directory.rmdir()
+
+    def test_total_adds_cmb_one_ebl_and_radio(self):
+        expected = sum(
+            self.table.rate(component, 1.0e12, 1.0)
+            for component in ("cmb", "dominguez2011", "nitu2021")
+        )
+        self.assertAlmostEqual(
+            self.table.rate_total("dominguez2011", 1.0e12, 1.0), expected
+        )
+
+    def test_rejects_wrong_particle_convention(self):
+        bad = self.directory / "inverse-compton-bad.gpd"
+        bad.write_bytes(inverse_compton_bytes(particle_convention="inclusive"))
+        try:
+            with self.assertRaises(SchemaError):
+                InverseComptonAbsorptionTable.read(bad)
+        finally:
+            bad.unlink()
+
+    def test_rejects_sub_rest_energy(self):
+        bad = self.directory / "inverse-compton-sub-rest.gpd"
+        bad.write_bytes(inverse_compton_bytes(energies=(1.0e4, 1.0e5, 1.0e6)))
+        try:
+            with self.assertRaises(SchemaError):
+                InverseComptonAbsorptionTable.read(bad)
+        finally:
+            bad.unlink()
+
+
+class InverseComptonSecondarySchemaTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(__file__).with_name("_scratch")
+        self.directory.mkdir(exist_ok=True)
+        self.path = self.directory / "inverse-compton-secondaries.gpd"
+        self.path.write_bytes(inverse_compton_secondary_bytes())
+        self.table = InverseComptonSecondaryProductionTable.read(self.path)
+
+    def tearDown(self):
+        self.path.unlink()
+        if not any(self.directory.iterdir()):
+            self.directory.rmdir()
+
+    def test_maps_photon_and_outgoing_lepton_fractions_to_transfer_odds(self):
+        transfer = 1.0 / (1.0 + 1.0e4)
+        gamma = self.table.rate("gamma", "cmb", 1.0e9, transfer, 0.0)
+        lepton = self.table.rate("lepton", "cmb", 1.0e9, 1.0 - transfer, 0.0)
+        self.assertAlmostEqual(gamma, self.table.grid("gamma", "cmb")[0, 0, 0])
+        self.assertAlmostEqual(
+            lepton, self.table.grid("lepton", "cmb")[0, 0, 0]
+        )
+
+    def test_total_adds_cmb_one_ebl_and_radio(self):
+        expected = sum(
+            self.table.rate("gamma", component, 1.0e12, 0.5, 1.0)
+            for component in ("cmb", "dominguez2011", "nitu2021")
+        )
+        self.assertAlmostEqual(
+            self.table.rate_total(
+                "gamma", "dominguez2011", 1.0e12, 0.5, 1.0
+            ),
+            expected,
+        )
+
+    def test_returns_zero_outside_stored_endpoint_coverage(self):
+        self.assertEqual(
+            self.table.rate("gamma", "cmb", 1.0e12, 1.0e-8, 0.0), 0.0
+        )
+        self.assertEqual(
+            self.table.rate("lepton", "cmb", 1.0e12, 1.0, 0.0), 0.0
+        )
+        self.assertEqual(
+            self.table.rate("lepton", "cmb", 1.0e12, 1.0e-300, 0.0), 0.0
+        )
+
+    def test_rejects_wrong_transfer_coordinate(self):
+        bad = self.directory / "inverse-compton-secondaries-bad.gpd"
+        bad.write_bytes(
+            inverse_compton_secondary_bytes(transfer_definition="y=E_gamma/E")
+        )
+        try:
+            with self.assertRaises(SchemaError):
+                InverseComptonSecondaryProductionTable.read(bad)
+        finally:
+            bad.unlink()
 
 
 class ExportTest(unittest.TestCase):

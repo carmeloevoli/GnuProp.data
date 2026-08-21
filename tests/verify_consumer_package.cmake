@@ -62,6 +62,16 @@ run("gamma-gamma pair generator" "${prefix}/bin/gnuprop-generate-gamma-gamma-pai
     --x-min 1e-4 --x-max 0.5 --x-nodes 3
     --redshift-max 0.1 --redshift-nodes 2
     --output "${tables}/gamma-gamma-pairs.gpd")
+run("pair-absorption generator" "${prefix}/bin/gnuprop-generate-pair-absorption"
+    --data-dir "${data}" --energy-min 1e9 --energy-max 1e12 --energy-nodes 2
+    --redshift-max 0.1 --redshift-nodes 2
+    --output "${tables}/pair-absorption.gpd")
+run("inverse-Compton secondary generator"
+    "${prefix}/bin/gnuprop-generate-inverse-compton-secondaries"
+    --data-dir "${data}" --energy-min 1e9 --energy-max 1e12 --energy-nodes 2
+    --transfer-min 1e-12 --retained-min 1e-3 --transfer-nodes 3
+    --redshift-max 0.1 --redshift-nodes 2
+    --output "${tables}/inverse-compton-secondaries.gpd")
 run("table publisher" "${prefix}/bin/gnuprop-publish-tables"
     --output-dir "${tables}/published"
     --input "${tables}/photopion.gpd"
@@ -69,6 +79,8 @@ run("table publisher" "${prefix}/bin/gnuprop-publish-tables"
     --input "${tables}/optical-depth.gpd"
     --input "${tables}/absorption-rate.gpd"
     --input "${tables}/gamma-gamma-pairs.gpd"
+    --input "${tables}/pair-absorption.gpd"
+    --input "${tables}/inverse-compton-secondaries.gpd"
     --input "${tables}/secondaries.gpd")
 
 run("consumer configure" ${CMAKE_COMMAND} -S "${SOURCE_DIR}/tests/consumer"
@@ -87,4 +99,7 @@ run("consumer run" "${consumer}"
     "${published}/photopion-secondary-production_proton_to_gamma_CMB_Dominguez2011.gpd"
     "${published}/gamma-gamma-pair-production_gamma_to_electron-positron_CMB_Dominguez2011_Nitu2021.gpd"
     "${published}/gamma-gamma-optical-depth_gamma_CMB_Dominguez2011_Nitu2021.gpd"
-    "${published}/gamma-gamma-absorption-rate_gamma_CMB_Dominguez2011_Nitu2021.gpd")
+    "${published}/gamma-gamma-absorption-rate_gamma_CMB_Dominguez2011_Nitu2021.gpd"
+    "${published}/inverse-compton-absorption-rate_electron-positron_CMB_Dominguez2011_Nitu2021.gpd"
+    "${published}/inverse-compton-secondary-production_electron-positron_to_gamma_CMB_Dominguez2011_Nitu2021.gpd"
+    "${published}/inverse-compton-secondary-production_electron-positron_to_electron-positron_CMB_Dominguez2011_Nitu2021.gpd")

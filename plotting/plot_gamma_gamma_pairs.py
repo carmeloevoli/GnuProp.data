@@ -120,7 +120,7 @@ def main(argv=None) -> int:
     add_common_arguments(
         parser,
         "gamma-gamma-pair-production.gpd",
-        "gamma_gamma_pair_production.pdf",
+        "07_gamma_gamma_pair_production.pdf",
     )
     parser.add_argument(
         "--ebl-model",

@@ -8,7 +8,7 @@ schema change is always named here explicitly.
 
 ### Added
 
-- An official 52-file table set, built by the `production-tables` target into
+- An official 79-file table set, built by the `production-tables` target into
   `output/`. Every artifact contains one scalar quantity and its name states
   projectile, produced secondary when present, and radiation target, for
   example `photopion-secondary-production_proton_to_gamma_CMB_Dominguez2011`.
@@ -25,6 +25,21 @@ schema change is always named here explicitly.
   `u=min(E_lepton/E_gamma,1-E_lepton/E_gamma)` resolves both endpoint tails in
   one 384-node axis. CMB, both EBL models, and Nitu2021 radio components yield
   nine new official scalar tables.
+- Local inverse-Compton scattering absorption rates for electrons and
+  positrons using a replaceable Klein-Nishina total cross section. The
+  isotropic angular integral retains the exact relative-flux factor and lepton
+  velocity, uses a logarithmic forward-scattering coordinate through the
+  Klein-Nishina tail, and splits the target integral at EBL interpolation
+  knots. The rate is explicitly per lepton, with no factor two and no
+  cosmological density correction. Four master components produce nine new
+  official target variants.
+- Differential inverse-Compton photon and scattered-electron/positron source
+  kernels based on the Jones (1968) isotropic Klein-Nishina spectrum. A regular
+  logarithmic odds coordinate, `o=y/(1-y)`, resolves both small energy transfers
+  and almost complete transfers. Exact target-photon energy is retained in the
+  lepton redistribution mapping. Number, energy, integration-convergence,
+  redshift-scaling, publisher, and standalone-consumer tests cover the two new
+  secondary identities and their 18 official target variants.
 - Photon fields can expose energy interpolation knots to interaction
   integrators. The gamma-gamma pair source splits its composite eight-point
   Gauss-Legendre integral at every EBL knot before enforcing the maximum

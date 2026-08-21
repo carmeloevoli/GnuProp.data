@@ -29,11 +29,17 @@ add_library(gnuprop_data
   src/gamma_gamma_pair_production.cpp
   src/gamma_gamma_pair_production_table.cpp
   src/gamma_gamma_pair_production_table_reader.cpp
+  src/inverse_compton_absorption.cpp
+  src/inverse_compton_absorption_table.cpp
+  src/inverse_compton_secondary_production.cpp
+  src/inverse_compton_secondary_production_table.cpp
+  src/jones_1968_inverse_compton.cpp
   src/photopion_continuous_losses.cpp
   src/photopion_loss_table.cpp
   src/photopion_kernel_conversion.cpp
   src/photopion_secondary_model.cpp
   src/kelner_aharonian_2008_photopion.cpp
+  src/klein_nishina.cpp
   src/nitu_2021_radio_photon_field.cpp
   src/photopion_secondary_production.cpp
   src/photopion_secondary_production_table.cpp
@@ -93,6 +99,13 @@ if(GNUPROP_BUILD_TOOLS)
   add_executable(gnuprop-generate-pair-production
     apps/gnuprop-generate-pair-production.cpp)
   target_link_libraries(gnuprop-generate-pair-production PRIVATE GnuProp::data)
+  add_executable(gnuprop-generate-pair-absorption
+    apps/gnuprop-generate-pair-absorption.cpp)
+  target_link_libraries(gnuprop-generate-pair-absorption PRIVATE GnuProp::data)
+  add_executable(gnuprop-generate-inverse-compton-secondaries
+    apps/gnuprop-generate-inverse-compton-secondaries.cpp)
+  target_link_libraries(gnuprop-generate-inverse-compton-secondaries
+    PRIVATE GnuProp::data)
   add_executable(gnuprop-convert-dominguez2011
     apps/gnuprop-convert-dominguez2011.cpp)
   target_link_libraries(gnuprop-convert-dominguez2011 PRIVATE GnuProp::data)
@@ -109,6 +122,8 @@ if(GNUPROP_BUILD_TOOLS)
                   gnuprop-generate-optical-depth
                   gnuprop-generate-gamma-gamma-pairs
                   gnuprop-generate-pair-production
+                  gnuprop-generate-pair-absorption
+                  gnuprop-generate-inverse-compton-secondaries
                   gnuprop-convert-dominguez2011 gnuprop-convert-saldana2021
                   gnuprop-convert-kelner2008 gnuprop-publish-tables
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -144,6 +159,12 @@ if(GNUPROP_BUILD_TOOLS)
     COMMAND $<TARGET_FILE:gnuprop-generate-gamma-gamma-pairs>
             --data-dir data
             --output "${GNUPROP_MASTER_DIR}/gamma-gamma-pairs.gpd"
+    COMMAND $<TARGET_FILE:gnuprop-generate-pair-absorption>
+            --data-dir data
+            --output "${GNUPROP_MASTER_DIR}/pair-absorption.gpd"
+    COMMAND $<TARGET_FILE:gnuprop-generate-inverse-compton-secondaries>
+            --data-dir data
+            --output "${GNUPROP_MASTER_DIR}/inverse-compton-secondaries.gpd"
     COMMAND $<TARGET_FILE:gnuprop-generate-photopion-secondaries>
             --data-dir data
             --output "${GNUPROP_MASTER_DIR}/secondaries.gpd"
@@ -155,10 +176,14 @@ if(GNUPROP_BUILD_TOOLS)
             --input "${GNUPROP_MASTER_DIR}/optical-depth.gpd"
             --input "${GNUPROP_MASTER_DIR}/absorption-rate.gpd"
             --input "${GNUPROP_MASTER_DIR}/gamma-gamma-pairs.gpd"
+            --input "${GNUPROP_MASTER_DIR}/pair-absorption.gpd"
+            --input "${GNUPROP_MASTER_DIR}/inverse-compton-secondaries.gpd"
             --input "${GNUPROP_MASTER_DIR}/secondaries.gpd"
     DEPENDS gnuprop-generate-photopion gnuprop-generate-pair-production
             gnuprop-generate-optical-depth
             gnuprop-generate-gamma-gamma-pairs
+            gnuprop-generate-pair-absorption
+            gnuprop-generate-inverse-compton-secondaries
             gnuprop-generate-photopion-secondaries gnuprop-publish-tables
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     COMMENT "Generating and publishing the official tables"
@@ -171,6 +196,8 @@ if(BUILD_TESTING)
     tests/test_ebl_conversion.cpp
     tests/test_gamma_gamma.cpp
     tests/test_gamma_gamma_pair_production.cpp
+    tests/test_inverse_compton_absorption.cpp
+    tests/test_inverse_compton_secondaries.cpp
     tests/test_main.cpp
     tests/test_pair_production.cpp
     tests/test_photopion_secondaries.cpp
@@ -314,6 +341,47 @@ if(BUILD_TESTING)
       DEPENDS gnuprop_generate_gamma_gamma_pairs_smoke
       PASS_REGULAR_EXPRESSION "schema: gamma-gamma-pair-production-rate-v1"
     )
+    add_test(NAME gnuprop_generate_pair_absorption_smoke
+      COMMAND gnuprop-generate-pair-absorption
+        --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
+        --energy-min 1e9
+        --energy-max 1e12
+        --energy-nodes 2
+        --redshift-max 0.1
+        --redshift-nodes 2
+        --output ${CMAKE_CURRENT_BINARY_DIR}/pair-absorption-smoke.gpd
+    )
+    add_test(NAME gnuprop_inspect_pair_absorption_smoke
+      COMMAND gnuprop-table-info
+        ${CMAKE_CURRENT_BINARY_DIR}/pair-absorption-smoke.gpd
+    )
+    set_tests_properties(gnuprop_inspect_pair_absorption_smoke PROPERTIES
+      DEPENDS gnuprop_generate_pair_absorption_smoke
+      PASS_REGULAR_EXPRESSION "schema: inverse-compton-absorption-rate-v1"
+    )
+    add_test(NAME gnuprop_generate_inverse_compton_secondaries_smoke
+      COMMAND gnuprop-generate-inverse-compton-secondaries
+        --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
+        --energy-min 1e9
+        --energy-max 1e12
+        --energy-nodes 2
+        --transfer-min 1e-12
+        --retained-min 1e-3
+        --transfer-nodes 3
+        --redshift-max 0.1
+        --redshift-nodes 2
+        --output ${CMAKE_CURRENT_BINARY_DIR}/inverse-compton-secondaries-smoke.gpd
+    )
+    add_test(NAME gnuprop_inspect_inverse_compton_secondaries_smoke
+      COMMAND gnuprop-table-info
+        ${CMAKE_CURRENT_BINARY_DIR}/inverse-compton-secondaries-smoke.gpd
+    )
+    set_tests_properties(
+      gnuprop_inspect_inverse_compton_secondaries_smoke PROPERTIES
+      DEPENDS gnuprop_generate_inverse_compton_secondaries_smoke
+      PASS_REGULAR_EXPRESSION
+        "schema: inverse-compton-secondary-production-rate-v1"
+    )
     add_test(NAME gnuprop_generate_pair_production_smoke
       COMMAND gnuprop-generate-pair-production
         --data-dir ${CMAKE_CURRENT_SOURCE_DIR}/data
@@ -358,6 +426,8 @@ if(BUILD_TESTING)
         --input ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-optical-depth-smoke.gpd
         --input ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-absorption-rate-smoke.gpd
         --input ${CMAKE_CURRENT_BINARY_DIR}/gamma-gamma-pairs-smoke.gpd
+        --input ${CMAKE_CURRENT_BINARY_DIR}/pair-absorption-smoke.gpd
+        --input ${CMAKE_CURRENT_BINARY_DIR}/inverse-compton-secondaries-smoke.gpd
         --input ${CMAKE_CURRENT_BINARY_DIR}/photopion-secondaries-smoke.gpd
     )
     set_tests_properties(gnuprop_publish_tables_smoke PROPERTIES
@@ -366,8 +436,10 @@ gnuprop_generate_photopion_saldana2021_smoke;\
 gnuprop_generate_pair_production_smoke;\
 gnuprop_generate_optical_depth_smoke;\
 gnuprop_generate_gamma_gamma_pairs_smoke;\
+gnuprop_generate_pair_absorption_smoke;\
+gnuprop_generate_inverse_compton_secondaries_smoke;\
 gnuprop_generate_photopion_secondaries_smoke"
-      PASS_REGULAR_EXPRESSION "published 52 tables to"
+      PASS_REGULAR_EXPRESSION "published 79 tables to"
     )
     add_test(NAME gnuprop_inspect_published_smoke
       COMMAND gnuprop-table-info

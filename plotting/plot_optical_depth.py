@@ -93,7 +93,7 @@ def main(argv=None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     add_common_arguments(
-        parser, "gamma-gamma-optical-depth.gpd", "optical_depth.pdf"
+        parser, "gamma-gamma-optical-depth.gpd", "06_optical_depth.pdf"
     )
     parser.add_argument(
         "--redshifts",
