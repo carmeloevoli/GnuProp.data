@@ -23,13 +23,16 @@ from .paths import (
     TABLE_DIRECTORY,
     find_table,
 )
+from .radio import nitu2021_spectral_number_density
 from .schemas import (
     EBL_LABELS,
     EBL_MODELS,
+    RADIO_MODELS,
     GammaGammaOpticalDepthTable,
     PhotoPionLossTable,
     PhotoPionSecondaryProductionTable,
     ProtonPairProductionLossTable,
+    ScalarTransportTable,
     SchemaError,
     open_table,
 )
@@ -44,6 +47,7 @@ __all__ = [
     "DATA_DIRECTORY",
     "EBL_LABELS",
     "EBL_MODELS",
+    "RADIO_MODELS",
     "FIGURE_DIRECTORY",
     "Field",
     "GammaGammaOpticalDepthTable",
@@ -51,6 +55,7 @@ __all__ = [
     "PhotoPionLossTable",
     "PhotoPionSecondaryProductionTable",
     "ProtonPairProductionLossTable",
+    "ScalarTransportTable",
     "REPOSITORY_ROOT",
     "ReadLimits",
     "SchemaError",
@@ -60,6 +65,7 @@ __all__ = [
     "extract",
     "find_table",
     "format_slice",
+    "nitu2021_spectral_number_density",
     "open_table",
     "read_photon_field",
     "read_sophia_cross_section",

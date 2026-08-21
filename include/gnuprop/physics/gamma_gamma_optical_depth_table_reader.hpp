@@ -8,7 +8,7 @@
 
 namespace gnuprop::physics {
 
-// Validated reader/interpolator for gamma-gamma-optical-depth-v1 tables.
+// Validated reader/interpolator for gamma-gamma-optical-depth-v2 tables.
 class GammaGammaOpticalDepthTable {
 public:
   explicit GammaGammaOpticalDepthTable(data::Table table);

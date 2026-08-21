@@ -43,9 +43,9 @@ Each script takes `--table` (name or path), `-o/--output` (written under
 | --- | --- | --- |
 | `plot_photopion_losses.py` | `photopion-continuous-loss-v1` | proton and neutron loss lengths, by component and redshift |
 | `plot_pair_production_losses.py` | `proton-pair-production-continuous-loss-v1` | Bethe-Heitler loss lengths; `--photopion` overlays the photopion table |
-| `plot_optical_depth.py` | `gamma-gamma-optical-depth-v1` | `tau` versus energy, and the gamma-ray horizon versus redshift |
+| `plot_optical_depth.py` | `gamma-gamma-optical-depth-v2` | total CMB+EBL+Nitu2021-radio `tau` versus energy, and the gamma-ray horizon versus redshift |
 | `plot_photopion_secondaries.py` | `photopion-secondary-production-rate-v1` | `x^2 R(x)` for gamma rays and neutrinos |
-| `plot_photon_fields.py` | `data/ebl_*_fiducial.txt` | CMB and both EBL models, and their redshift evolution |
+| `plot_photon_fields.py` | analytic and `data/ebl_*_fiducial.txt` fields | CMB, Nitu2021 radio, both EBL models, and EBL redshift evolution |
 
 ```sh
 ./plot_pair_production_losses.py --photopion --ebl-model saldana2021
@@ -97,7 +97,7 @@ from gnuprop_data import open_table
 
 tau = open_table("build/gamma-gamma-optical-depth.gpd")
 print(tau.describe())                              # same summary as gnuprop-table-info
-tau.tau_total("dominguez2011", 1.0e12, 0.5)        # CMB + one EBL model
+tau.tau_total("dominguez2011", 1.0e20, 0.5)        # CMB + one EBL + Nitu2021 radio
 tau.horizon_energy_eV([0.1, 0.5, 1.0])             # lowest energy with tau = 1
 ```
 
@@ -109,6 +109,7 @@ tau.horizon_energy_eV([0.1, 0.5, 1.0])             # lowest energy with tau = 1
 | `exports.py` | slicing and the four output styles |
 | `textio.py` | the canonical `data/*.txt` EBL and SOPHIA files |
 | `cmb.py` | the analytic Planck target field |
+| `radio.py` | the analytic Nitu2021 universal radio background |
 | `units.py` | constants from `constants.hpp`, plus loss-length and loss-time conversions |
 | `paths.py` | where generated tables are looked for |
 | `style.py` | the style sheet, `set_axes`, and `savefig` |
@@ -118,9 +119,9 @@ coordinate, values are interpolated in `log` when all enclosing corners are
 positive and linearly otherwise, and a point outside a tabulated domain is an
 error rather than a silently clamped curve.
 
-The alternative EBL models are never added together. `tau_total`,
-`beta_total`, and `rate_total` take the model name explicitly and add it to the
-CMB component, which is the only combination the schemas allow.
+The alternative EBL models are never added together. `beta_total` and
+`rate_total` add the selected EBL to CMB. `tau_total` additionally includes
+the Nitu2021 radio component.
 
 ## Tests
 

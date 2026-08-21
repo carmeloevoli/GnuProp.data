@@ -1,7 +1,7 @@
-// Reads generated tables through the installed public headers only. If this
-// compiles, links, and runs, an external C++17 code can consume GnuProp.data.
-#include "gnuprop/physics/gamma_gamma_optical_depth_table_reader.hpp"
-#include "gnuprop/physics/photopion_loss_table.hpp"
+// Reads the scalar files actually distributed to propagation codes through the
+// installed public header only. If this compiles, links, and runs, a release's
+// public artifacts and its public reader agree.
+#include "gnuprop/data/scalar_transport_table.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -9,34 +9,66 @@
 #include <stdexcept>
 
 int main(int argc, char **argv) {
-  if (argc != 3) {
-    std::cerr << "usage: gnuprop_consumer PHOTOPION_TABLE OPTICAL_DEPTH_TABLE\n";
+  if (argc != 6) {
+    std::cerr << "usage: gnuprop_consumer PHOTOPION_LOSS PAIR_LOSS "
+                 "SECONDARY OPTICAL_DEPTH ABSORPTION_RATE\n";
     return 2;
   }
   try {
-    using namespace gnuprop::physics;
+    using gnuprop::data::ScalarTransportTable;
 
-    const auto losses = PhotoPionLossTable::read(argv[1]);
-    const auto energy = losses.nucleon_energy_range_eV().second;
-    const auto beta =
-        losses.fractional_loss_rate(Nucleon::proton, "total", energy, 0.0);
+    const auto losses = ScalarTransportTable::read(argv[1]);
+    losses.require_identity("photopion_fractional_energy_loss_rate", "proton",
+                            "CMB_Dominguez2011");
+    const auto beta = losses.value(losses.axis_range(0).second, 0.0);
     if (!std::isfinite(beta) || beta <= 0.0) {
       throw std::runtime_error("photopion loss rate is not usable");
     }
 
-    const auto depth = GammaGammaOpticalDepthTable::read(argv[2]);
-    const auto redshift = depth.source_redshift_range().second;
+    const auto pair = ScalarTransportTable::read(argv[2]);
+    pair.require_identity("bethe_heitler_fractional_energy_loss_rate", "proton",
+                          "CMB_Dominguez2011");
+    const auto pair_beta = pair.value(pair.axis_range(0).second, 0.0);
+    if (!std::isfinite(pair_beta) || pair_beta <= 0.0) {
+      throw std::runtime_error("pair-production loss rate is not usable");
+    }
+
+    const auto secondary = ScalarTransportTable::read(argv[3]);
+    secondary.require_identity("photopion_secondary_production_rate", "proton",
+                               "CMB_Dominguez2011", "gamma");
+    const auto fraction_range = secondary.axis_range(1);
+    const auto fraction =
+        std::sqrt(fraction_range.first * fraction_range.second);
+    const auto production =
+        secondary.value(secondary.axis_range(0).first,
+                        fraction,
+                        secondary.axis_range(2).second);
+    if (!std::isfinite(production) || production <= 0.0) {
+      throw std::runtime_error("photopion production rate is not usable");
+    }
+
+    const auto depth = ScalarTransportTable::read(argv[4]);
+    depth.require_identity("gamma_gamma_optical_depth", "gamma",
+                           "CMB_Dominguez2011_Nitu2021");
     const auto tau =
-        depth.optical_depth("cmb", depth.observed_gamma_energy_range_eV().second,
-                            redshift) +
-        depth.optical_depth("dominguez2011",
-                            depth.observed_gamma_energy_range_eV().second, redshift);
+        depth.value(depth.axis_range(0).second, depth.axis_range(1).second);
     if (!std::isfinite(tau) || tau < 0.0) {
       throw std::runtime_error("optical depth is not usable");
     }
 
-    std::cout << "consumer read beta=" << beta << " s^-1 and tau=" << tau
-              << '\n';
+    const auto absorption = ScalarTransportTable::read(argv[5]);
+    absorption.require_identity("gamma_gamma_absorption_rate", "gamma",
+                                "CMB_Dominguez2011_Nitu2021");
+    const auto gamma_rate = absorption.value(
+        absorption.axis_range(0).second, absorption.axis_range(1).second);
+    if (!std::isfinite(gamma_rate) || gamma_rate <= 0.0) {
+      throw std::runtime_error("gamma absorption rate is not usable");
+    }
+
+    std::cout << "consumer read beta=" << beta << " s^-1, pair_beta="
+              << pair_beta << " s^-1, production=" << production
+              << " s^-1, tau=" << tau << ", and gamma_rate=" << gamma_rate
+              << " s^-1\n";
     return 0;
   } catch (const std::exception &error) {
     std::cerr << "gnuprop_consumer: " << error.what() << '\n';

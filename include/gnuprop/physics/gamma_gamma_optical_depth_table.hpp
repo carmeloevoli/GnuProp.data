@@ -23,4 +23,14 @@ data::Table make_gamma_gamma_optical_depth_table(
     const std::vector<NamedOpticalDepthPhotonField> &photon_fields,
     data::Table::Metadata metadata = {});
 
+// Produces local gamma-ray destruction rates Gamma=c/lambda on axes
+// (local_gamma_energy, redshift). This is the quantity required by a
+// differential transport equation; it contains no cosmological dt/dz factor.
+data::Table make_gamma_gamma_absorption_rate_table(
+    const std::vector<double> &local_gamma_energies_eV,
+    const std::vector<double> &redshifts,
+    const GammaGammaOpticalDepth &interaction,
+    const std::vector<NamedOpticalDepthPhotonField> &photon_fields,
+    data::Table::Metadata metadata = {});
+
 } // namespace gnuprop::physics

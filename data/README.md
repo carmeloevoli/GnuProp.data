@@ -4,6 +4,12 @@ This directory contains runtime inputs in conventions directly consumed by
 GnuProp.data. Author-supplied EBL files are instead preserved byte-for-byte
 under `data/original/<model>/`, together with provenance and checksums.
 
+The Nitu et al. 2021 radio background is analytic rather than tabulated, so it
+has no canonical runtime file in this directory. Its polynomial coefficients,
+frequency range, publication, and pinned CRPropa3-data implementation are
+recorded in `original/radio_nitu_2021/README.md`; the C++ model lives in
+`Nitu2021RadioPhotonField`.
+
 | File | SHA-256 |
 | --- | --- |
 | `ebl_Dominguez2011_fiducial.txt` | `b5e04c52d31c3922957c5f09c96a2a3fac3bdcc672678ae8b274842c91f7128a` |

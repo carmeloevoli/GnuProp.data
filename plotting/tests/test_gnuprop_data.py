@@ -25,11 +25,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from gnuprop_data import (  # noqa: E402
     BinaryTableError,
+    GammaGammaOpticalDepthTable,
     PhotoPionLossTable,
     ProtonPairProductionLossTable,
     SchemaError,
     extract,
     format_slice,
+    nitu2021_spectral_number_density,
     open_table,
     read_table,
 )
@@ -40,10 +42,21 @@ from gnuprop_data.paths import SEARCH_DIRECTORIES  # noqa: E402
 SCALE_CODES = {LINEAR: 0, LOGARITHMIC: 1}
 
 
-def encode_table(axes, fields, metadata, flags=1, magic=MAGIC, corrupt=False):
+def encode_table(
+    axes,
+    fields,
+    metadata,
+    flags=1,
+    magic=MAGIC,
+    corrupt=False,
+    minor=0,
+    compact_axes=False,
+):
     """Write a table in the v1 envelope, mirroring ``src/binary_table.cpp``."""
     body = io.BytesIO()
-    body.write(struct.pack("<HHIIII", 1, 0, flags, len(metadata), len(axes), len(fields)))
+    body.write(
+        struct.pack("<HHIIII", 1, minor, flags, len(metadata), len(axes), len(fields))
+    )
 
     def string(text):
         encoded = text.encode("utf-8")
@@ -58,7 +71,13 @@ def encode_table(axes, fields, metadata, flags=1, magic=MAGIC, corrupt=False):
         string(unit)
         body.write(struct.pack("<B", SCALE_CODES[scale]))
         body.write(struct.pack("<Q", len(nodes)))
-        body.write(np.asarray(nodes, dtype="<f8").tobytes())
+        if compact_axes:
+            nodes = np.asarray(nodes, dtype=float)
+            coordinates = np.log(nodes) if scale == LOGARITHMIC else nodes
+            step = (coordinates[-1] - coordinates[0]) / (nodes.size - 1)
+            body.write(struct.pack("<ddd", nodes[0], nodes[-1], step))
+        else:
+            body.write(np.asarray(nodes, dtype="<f8").tobytes())
     for name, unit, values in fields:
         string(name)
         string(unit)
@@ -93,6 +112,53 @@ def photopion_bytes(energies=(1.0e18, 1.0e19, 1.0e20), redshifts=(0.0, 1.0, 2.0)
         fields,
         {"schema": "photopion-continuous-loss-v1"},
     )
+
+
+def gamma_gamma_bytes(
+    energies=(1.0e12, 1.0e16, 1.0e20), redshifts=(0.0, 1.0, 2.0)
+):
+    """A minimal gamma-gamma master including the Nitu2021 component."""
+    energy = np.asarray(energies)
+    redshift = np.asarray(redshifts)
+    base = (energy[:, None] / 1.0e12) ** 0.25 * (1.0 + redshift[None, :])
+    fields = [
+        ("tau_cmb", "1", 0.5 * base),
+        ("tau_saldana2021", "1", 0.2 * base),
+        ("tau_dominguez2011", "1", 0.25 * base),
+        ("tau_nitu2021", "1", 0.05 * base),
+    ]
+    return encode_table(
+        [
+            ("observed_gamma_energy", "eV", LOGARITHMIC, energy),
+            ("source_redshift", "1", LINEAR, redshift),
+        ],
+        fields,
+        {"schema": "gamma-gamma-optical-depth-v2"},
+    )
+
+
+class RadioBackgroundTest(unittest.TestCase):
+    def test_reference_values_and_constant_comoving_scaling(self):
+        planck_eV_s = 4.135667696923859e-15
+        density = nitu2021_spectral_number_density(planck_eV_s * 1.0e6, 0.0)
+        self.assertAlmostEqual(density / 2.1756423097862202e8, 1.0, places=13)
+        self.assertAlmostEqual(
+            nitu2021_spectral_number_density(planck_eV_s * 1.0e6, 2.0)
+            / density,
+            27.0,
+            places=13,
+        )
+
+    def test_frequency_support_and_validation(self):
+        planck_eV_s = 4.135667696923859e-15
+        self.assertEqual(
+            nitu2021_spectral_number_density(planck_eV_s * 500.0), 0.0
+        )
+        self.assertEqual(
+            nitu2021_spectral_number_density(planck_eV_s * 2.0e12), 0.0
+        )
+        with self.assertRaises(ValueError):
+            nitu2021_spectral_number_density(1.0e-8, -0.1)
 
 
 class BinaryFormatTest(unittest.TestCase):
@@ -133,6 +199,54 @@ class BinaryFormatTest(unittest.TestCase):
             table.values("rate"), [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
         )
 
+    def test_reconstructs_compact_regular_axes(self):
+        energy = np.geomspace(1.0, 1.0e4, 5)
+        redshift = np.linspace(0.0, 2.0, 3)
+        payload = encode_table(
+            [
+                ("proton_energy", "eV", LOGARITHMIC, energy),
+                ("redshift", "1", LINEAR, redshift),
+            ],
+            [("value", "s^-1", np.arange(15.0))],
+            {"schema": "scalar-transport-table-v1"},
+            flags=3,
+            minor=1,
+            compact_axes=True,
+        )
+        table = read_table(self.write(payload))
+        np.testing.assert_allclose(table.axes[0].nodes, energy)
+        np.testing.assert_allclose(table.axes[1].nodes, redshift)
+
+    def test_opens_a_compact_scalar_transport_table(self):
+        energy = np.geomspace(1.0e18, 1.0e20, 3)
+        redshift = np.linspace(0.0, 2.0, 3)
+        values = (energy[:, None] / 1.0e18) ** 2 * np.exp(redshift[None, :])
+        payload = encode_table(
+            [
+                ("proton_energy", "eV", LOGARITHMIC, energy),
+                ("redshift", "1", LINEAR, redshift),
+            ],
+            [("value", "s^-1", values)],
+            {
+                "schema": "scalar-transport-table-v1",
+                "source_schema": "proton-pair-production-continuous-loss-v1",
+                "quantity_id": "bethe_heitler_fractional_energy_loss_rate",
+                "projectile": "proton",
+                "target_photon_field": "CMB",
+                "value_interpolation": "hybrid-log-linear",
+            },
+            flags=3,
+            minor=1,
+            compact_axes=True,
+        )
+        view = open_table(self.write(payload))
+        view.require_identity(
+            "bethe_heitler_fractional_energy_loss_rate", "proton", "CMB"
+        )
+        self.assertAlmostEqual(
+            view.value(1.0e19, 0.5), 100.0 * np.exp(0.5), places=11
+        )
+
     def test_rejects_foreign_magic(self):
         with self.assertRaises(BinaryTableError):
             read_table(self.write(encode_table([], [], {}, magic=b"NOTGNUPD")))
@@ -153,7 +267,7 @@ class BinaryFormatTest(unittest.TestCase):
                         [("energy", "eV", LOGARITHMIC, [1.0, 2.0])],
                         [("rate", "s^-1", [1.0, 2.0])],
                         {},
-                        flags=3,
+                        flags=5,
                     )
                 )
             )
@@ -248,6 +362,48 @@ class InterpolationTest(unittest.TestCase):
         interpolate = GridInterpolator(nodes, [True, False], ["energy", "z"])
         grid = np.array([[-4.0, 0.0], [0.0, 0.0]])
         self.assertEqual(interpolate(grid, 1.0, 0.0), 0.0)
+
+
+class GammaGammaSchemaTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(__file__).with_name("_scratch")
+        self.directory.mkdir(exist_ok=True)
+        self.path = self.directory / "gamma-gamma.gpd"
+        self.path.write_bytes(gamma_gamma_bytes())
+        self.table = GammaGammaOpticalDepthTable.read(self.path)
+
+    def tearDown(self):
+        self.path.unlink()
+        if not any(self.directory.iterdir()):
+            self.directory.rmdir()
+
+    def test_requires_the_nitu2021_component(self):
+        self.assertEqual(
+            self.table.table.field_names,
+            (
+                "tau_cmb",
+                "tau_saldana2021",
+                "tau_dominguez2011",
+                "tau_nitu2021",
+            ),
+        )
+
+    def test_total_adds_cmb_one_ebl_and_radio(self):
+        energy = self.table.energy_eV[-1]
+        redshift = self.table.redshift[-1]
+        expected = sum(
+            self.table.tau(component, energy, redshift)
+            for component in ("cmb", "dominguez2011", "nitu2021")
+        )
+        self.assertAlmostEqual(
+            self.table.tau_total("dominguez2011", energy, redshift), expected
+        )
+
+    def test_rejects_an_unknown_radio_model(self):
+        with self.assertRaises(SchemaError):
+            self.table.tau_total(
+                "dominguez2011", self.table.energy_eV[0], 0.0, "unknown"
+            )
 
 
 class ExportTest(unittest.TestCase):

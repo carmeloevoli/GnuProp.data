@@ -57,9 +57,9 @@ GammaGammaOpticalDepthTable::GammaGammaOpticalDepthTable(data::Table table)
     : table_(std::move(table)) {
   const auto schema = table_.metadata().find("schema");
   if (schema == table_.metadata().end() ||
-      schema->second != "gamma-gamma-optical-depth-v1") {
+      schema->second != "gamma-gamma-optical-depth-v2") {
     throw std::invalid_argument(
-        "table is not a gamma-gamma-optical-depth-v1 table");
+        "table is not a gamma-gamma-optical-depth-v2 table");
   }
   if (table_.axes().size() != 2) {
     throw std::invalid_argument(
@@ -86,11 +86,11 @@ GammaGammaOpticalDepthTable::GammaGammaOpticalDepthTable(data::Table table)
         "gamma-gamma table has an unsupported target-photon convention");
   }
 
-  constexpr std::array<std::string_view, 3> required_fields = {
-      "tau_cmb", "tau_saldana2021", "tau_dominguez2011"};
+  constexpr std::array<std::string_view, 4> required_fields = {
+      "tau_cmb", "tau_saldana2021", "tau_dominguez2011", "tau_nitu2021"};
   if (table_.fields().size() != required_fields.size()) {
     throw std::invalid_argument(
-        "gamma-gamma optical-depth table must have exactly three fields");
+        "gamma-gamma optical-depth table must have exactly four fields");
   }
   for (std::size_t field = 0; field < required_fields.size(); ++field) {
     if (table_.fields()[field].name() != required_fields[field] ||
@@ -135,6 +135,9 @@ GammaGammaOpticalDepthTable::field_index(std::string_view component) const {
   }
   if (component == "dominguez2011") {
     return 2;
+  }
+  if (component == "nitu2021") {
+    return 3;
   }
   throw std::invalid_argument("unknown gamma-gamma component '" +
                               std::string(component) + "'");

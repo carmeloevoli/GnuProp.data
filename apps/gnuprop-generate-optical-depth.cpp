@@ -4,6 +4,7 @@
 #include "gnuprop/physics/cosmology.hpp"
 #include "gnuprop/physics/gamma_gamma_optical_depth.hpp"
 #include "gnuprop/physics/gamma_gamma_optical_depth_table.hpp"
+#include "gnuprop/physics/nitu_2021_radio_photon_field.hpp"
 #include "gnuprop/physics/tabulated_photon_field.hpp"
 
 #include <cmath>
@@ -17,12 +18,14 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
 struct Options {
   std::filesystem::path output;
+  std::filesystem::path absorption_output;
   std::filesystem::path data_directory = "data";
   double minimum_energy_eV = 1.0e9;
   double maximum_energy_eV = 1.0e23;
@@ -40,6 +43,8 @@ void print_usage(std::ostream &stream) {
       << "usage: gnuprop-generate-optical-depth --output FILE [options]\n"
          "options:\n"
          "  --data-dir DIR       input directory (default: data)\n"
+         "  --absorption-output FILE  also write the local gamma absorption "
+         "rate table\n"
          "  --energy-min EV      minimum observed gamma energy (default: 1e9)\n"
          "  --energy-max EV      maximum observed gamma energy (default: "
          "1e23)\n"
@@ -88,6 +93,8 @@ Options parse_options(int argc, char **argv) {
     const auto *value = argv[++argument];
     if (option == "--output") {
       options.output = value;
+    } else if (option == "--absorption-output") {
+      options.absorption_output = value;
     } else if (option == "--data-dir") {
       options.data_directory = value;
     } else if (option == "--energy-min") {
@@ -177,6 +184,7 @@ int main(int argc, char **argv) {
     const gnuprop::physics::TabulatedPhotonField dominguez(
         "EBL-Dominguez-2011-fiducial",
         options.data_directory / "ebl_Dominguez2011_fiducial.txt");
+    const gnuprop::physics::Nitu2021RadioPhotonField nitu;
     const auto cosmology_id = options.hubble_constant_km_s_Mpc == 67.4 &&
                                       options.omega_matter == 0.315
                                   ? "Planck-2018-flat-LambdaCDM"
@@ -189,14 +197,17 @@ int main(int argc, char **argv) {
         {options.integration_log_energy_step,
          options.integration_redshift_step});
 
-    auto table = gnuprop::physics::make_gamma_gamma_optical_depth_table(
-        logarithmic_grid(options.minimum_energy_eV, options.maximum_energy_eV,
-                         options.energy_nodes),
-        linear_grid(0.0, options.maximum_redshift, options.redshift_nodes),
-        calculator,
-        {{"cmb", std::cref(cmb)},
-         {"saldana2021", std::cref(saldana)},
-         {"dominguez2011", std::cref(dominguez)}},
+    const auto energies = logarithmic_grid(
+        options.minimum_energy_eV, options.maximum_energy_eV,
+        options.energy_nodes);
+    const auto redshifts =
+        linear_grid(0.0, options.maximum_redshift, options.redshift_nodes);
+    const std::vector<gnuprop::physics::NamedOpticalDepthPhotonField>
+        photon_fields = {{"cmb", std::cref(cmb)},
+                         {"saldana2021", std::cref(saldana)},
+                         {"dominguez2011", std::cref(dominguez)},
+                         {"nitu2021", std::cref(nitu)}};
+    const gnuprop::data::Table::Metadata provenance =
         {{"hubble_constant_km_s_Mpc",
           numeric_string(options.hubble_constant_km_s_Mpc)},
          {"omega_matter", numeric_string(options.omega_matter)},
@@ -206,11 +217,44 @@ int main(int argc, char **argv) {
          {"saldana2021_source",
           "Saldana-Lopez et al. 2021, doi:10.1093/mnras/stab2393"},
          {"dominguez2011_source",
-          "Dominguez et al. 2011, doi:10.1111/j.1365-2966.2010.17631.x"}});
+          "Dominguez et al. 2011, doi:10.1111/j.1365-2966.2010.17631.x"},
+         {"nitu2021_source",
+          "Nitu et al. 2021, doi:10.1016/j.astropartphys.2020.102532"},
+         {"nitu2021_model",
+          "CRPropa3-data URB_Nitu21 analytic polynomial, 1 kHz to 1 THz"},
+         {"nitu2021_implementation_source",
+          "https://github.com/CRPropa/CRPropa3-data/blob/"
+          "34b10e27375c0e9894d7c984ac15fb96e12975ef/photonField.py"},
+         {"nitu2021_redshift_evolution",
+          "none: comoving spectral density fixed at local photon energy; "
+          "physical density scales as (1+z)^3"}};
+
+    auto table = gnuprop::physics::make_gamma_gamma_optical_depth_table(
+        energies, redshifts,
+        calculator,
+        photon_fields, provenance);
     gnuprop::data::write_binary_table(options.output, table);
     std::cout << "wrote " << options.output << " with " << table.cell_count()
               << " energy-redshift cells and " << table.fields().size()
               << " photon-field components\n";
+    if (!options.absorption_output.empty()) {
+      auto interaction_provenance = provenance;
+      interaction_provenance.erase("hubble_constant_km_s_Mpc");
+      interaction_provenance.erase("omega_matter");
+      interaction_provenance.erase("omega_lambda");
+      auto absorption =
+          gnuprop::physics::make_gamma_gamma_absorption_rate_table(
+              energies, redshifts, calculator, photon_fields,
+              std::move(interaction_provenance));
+      // Cosmology is needed by the optical-depth calculation, but not by this
+      // local interaction rate. Do not advertise it as a rate convention.
+      gnuprop::data::write_binary_table(options.absorption_output, absorption);
+      std::cout << "wrote " << options.absorption_output << " with "
+                << absorption.cell_count()
+                << " local-energy-redshift cells and "
+                << absorption.fields().size()
+                << " photon-field components\n";
+    }
   } catch (const std::exception &error) {
     std::cerr << "gnuprop-generate-optical-depth: " << error.what() << '\n';
     print_usage(std::cerr);

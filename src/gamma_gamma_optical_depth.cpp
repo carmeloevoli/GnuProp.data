@@ -129,6 +129,20 @@ double GammaGammaOpticalDepth::inverse_mean_free_path_cm_inverse(
   return sum;
 }
 
+double GammaGammaOpticalDepth::absorption_rate_s_inverse(
+    double local_gamma_energy_eV, double redshift,
+    const PhotonField &photon_field) const {
+  const auto result =
+      constants::speed_of_light_cm_per_s *
+      inverse_mean_free_path_cm_inverse(local_gamma_energy_eV, redshift,
+                                        photon_field);
+  if (!std::isfinite(result) || result < 0.0) {
+    throw std::runtime_error(
+        "gamma-gamma absorption calculation produced an invalid rate");
+  }
+  return result;
+}
+
 double GammaGammaOpticalDepth::differential_optical_depth(
     double observed_gamma_energy_eV, double redshift,
     const PhotonField &photon_field) const {
@@ -141,11 +155,9 @@ double GammaGammaOpticalDepth::differential_optical_depth(
   if (!std::isfinite(local_energy)) {
     throw std::overflow_error("local gamma-ray energy overflowed");
   }
-  const auto inverse_length =
-      inverse_mean_free_path_cm_inverse(local_energy, redshift, photon_field);
-  const auto result = constants::speed_of_light_cm_per_s *
-                      cosmology_.proper_time_per_redshift_s(redshift) *
-                      inverse_length;
+  const auto result =
+      cosmology_.proper_time_per_redshift_s(redshift) *
+      absorption_rate_s_inverse(local_energy, redshift, photon_field);
   if (!std::isfinite(result) || result < 0.0) {
     throw std::runtime_error(
         "gamma-gamma redshift integrand produced an invalid value");

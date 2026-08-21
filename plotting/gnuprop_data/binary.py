@@ -1,4 +1,4 @@
-"""Reader for the GnuProp.data binary table format, version 1.0.
+"""Reader for the GnuProp.data binary table format, versions 1.0 and 1.1.
 
 The envelope is specified in ``docs/binary-format.md`` and written by
 ``src/binary_table.cpp``.  This module is a faithful read-only port: it applies
@@ -19,8 +19,10 @@ import numpy as np
 
 MAGIC = b"GNUPROPD"
 FORMAT_MAJOR = 1
-FORMAT_MINOR = 0
+FORMAT_MINOR = 1
 CHECKSUM_FLAG = 1
+REGULAR_AXES_FLAG = 2
+SUPPORTED_FLAGS = CHECKSUM_FLAG | REGULAR_AXES_FLAG
 
 LINEAR = "linear"
 LOGARITHMIC = "logarithmic"
@@ -255,8 +257,14 @@ def read_table(path: Union[str, Path], limits: ReadLimits = ReadLimits()) -> Tab
         raise BinaryTableError(
             f"unsupported GnuProp.data table format version {major}.{minor}"
         )
-    if cursor.u32() != CHECKSUM_FLAG:
+    flags = cursor.u32()
+    if (
+        not flags & CHECKSUM_FLAG
+        or flags & ~SUPPORTED_FLAGS
+        or (flags & REGULAR_AXES_FLAG and minor < 1)
+    ):
         raise BinaryTableError("binary table uses unsupported format flags")
+    compact_axes = bool(flags & REGULAR_AXES_FLAG)
 
     metadata_count = cursor.u32()
     axis_count = cursor.u32()
@@ -287,7 +295,41 @@ def read_table(path: Union[str, Path], limits: ReadLimits = ReadLimits()) -> Tab
         node_count = cursor.u64()
         if node_count > limits.max_axis_nodes:
             raise BinaryTableError("axis node count exceeds configured read limit")
-        axis = Axis(name, unit, scale, cursor.doubles(node_count))
+        if compact_axes:
+            minimum, maximum, step = cursor.doubles(3)
+            if (
+                node_count < 2
+                or not np.all(np.isfinite((minimum, maximum, step)))
+                or maximum <= minimum
+                or step <= 0.0
+                or (scale == LOGARITHMIC and minimum <= 0.0)
+            ):
+                raise BinaryTableError(
+                    "binary table contains an invalid regular-axis descriptor"
+                )
+            coordinate_minimum = (
+                np.log(minimum) if scale == LOGARITHMIC else minimum
+            )
+            coordinate_maximum = (
+                np.log(maximum) if scale == LOGARITHMIC else maximum
+            )
+            expected_step = (coordinate_maximum - coordinate_minimum) / (
+                node_count - 1
+            )
+            tolerance = 256 * np.finfo(float).eps
+            if not np.isclose(
+                step, expected_step, rtol=tolerance, atol=tolerance
+            ):
+                raise BinaryTableError(
+                    "binary table regular-axis step is inconsistent with its range"
+                )
+            coordinates = coordinate_minimum + step * np.arange(node_count)
+            nodes = np.exp(coordinates) if scale == LOGARITHMIC else coordinates
+            nodes[0] = minimum
+            nodes[-1] = maximum
+        else:
+            nodes = cursor.doubles(node_count)
+        axis = Axis(name, unit, scale, nodes)
         _validate_axis(axis)
         axes.append(axis)
         expected_values *= node_count

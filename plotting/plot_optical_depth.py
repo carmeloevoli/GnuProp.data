@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Plot gamma-ray attenuation from a gamma-gamma-optical-depth-v1 table.
+"""Plot gamma-ray attenuation from a gamma-gamma-optical-depth-v2 table.
 
-Left panel: ``tau`` against observed energy for a set of source redshifts, with
-the two alternative EBL models drawn as solid and dashed lines of the same
-colour so the model spread is easy to read off.
+Left panel: total ``tau`` against observed energy for a set of source
+redshifts, including CMB, Nitu2021 radio background, and one of the two
+alternative EBL models. The EBL choices are drawn as solid and dashed lines of
+the same colour so the model spread is easy to read off.
 
 Right panel: the gamma-ray horizon, the lowest observed energy at which ``tau``
 reaches the requested level, against source redshift.
@@ -25,7 +26,7 @@ from gnuprop_data.cli import add_common_arguments, resolve_table
 from gnuprop_data.schemas import EBL_LABELS, EBL_MODELS
 from gnuprop_data.style import savefig, set_axes
 
-ENERGY_LIMITS = (1.0e10, 1.0e16)
+ENERGY_LIMITS = (1.0e10, 1.0e22)
 TAU_LIMITS = (1.0e-2, 1.0e3)
 SHORT_LABELS = {
     "saldana2021": "Saldana-Lopez 2021",
@@ -55,7 +56,7 @@ def plot_optical_depth(ax, table: GammaGammaOpticalDepthTable, redshifts) -> Non
     )
     # One legend for the redshifts, a second for the two alternative EBL models.
     redshift_legend = ax.legend(
-        title=r"CMB $+$ EBL", fontsize=16, loc="lower right"
+        title=r"CMB $+$ EBL $+$ Nitu21 radio", fontsize=16, loc="lower right"
     )
     ax.add_artist(redshift_legend)
     proxies = [

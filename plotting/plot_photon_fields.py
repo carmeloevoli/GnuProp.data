@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Plot the canonical target photon fields under ``data/``.
 
-Left panel: ``E^2 dn/dE`` at ``z=0`` for the analytic CMB and for both
-converted EBL models, on the energy grid each model actually provides.
+Left panel: ``E^2 dn/dE`` at ``z=0`` for the analytic CMB, analytic Nitu2021
+radio background, and both converted EBL models.
 
 Right panel: how one EBL model evolves with redshift.  The tabulated densities
 are already physical at their redshift and the energy axis is the local proper
@@ -20,12 +20,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import matplotlib.pyplot as plt
 import numpy as np
 
-from gnuprop_data import DATA_DIRECTORY, cmb_spectral_number_density
+from gnuprop_data import (
+    DATA_DIRECTORY,
+    cmb_spectral_number_density,
+    nitu2021_spectral_number_density,
+)
 from gnuprop_data.style import savefig, set_axes, use_style
 from gnuprop_data.textio import read_photon_field
 
-ENERGY_LIMITS = (1.0e-5, 1.0e2)
-DENSITY_LIMITS = (1.0e-6, 1.0e1)
+ENERGY_LIMITS = (1.0e-12, 1.0e2)
+DENSITY_LIMITS = (1.0e-10, 1.0e1)
 
 MODELS = {
     "dominguez2011": ("ebl_Dominguez2011_fiducial.txt", "Dominguez 2011"),
@@ -40,6 +44,12 @@ def plot_models(ax, fields, redshift: float) -> None:
         energy**2 * cmb_spectral_number_density(energy, redshift),
         color="tab:red",
         label="CMB",
+    )
+    ax.plot(
+        energy,
+        energy**2 * nitu2021_spectral_number_density(energy, redshift),
+        color="tab:blue",
+        label="radio (Nitu 2021)",
     )
     for (label, field), color in zip(fields, ("tab:green", "tab:orange")):
         model_energy, density = field.row(redshift)

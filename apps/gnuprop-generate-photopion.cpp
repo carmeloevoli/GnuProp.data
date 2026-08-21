@@ -6,6 +6,7 @@
 #include "gnuprop/physics/sophia_photopion.hpp"
 #include "gnuprop/physics/tabulated_photon_field.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -24,7 +25,39 @@ struct Options {
   double minimum_energy_eV = 1.0e15;
   double maximum_energy_eV = 1.0e23;
   std::size_t energy_nodes = 161;
+  std::string ebl_model = "dominguez2011";
+  // zero means "use the native redshift nodes of the selected EBL model"
+  double maximum_redshift = 0.0;
+  std::size_t redshift_nodes = 0;
 };
+
+// The EBL models are alternatives, never summed, so one table carries one of
+// them; the file records which in its ebl_model metadata.
+struct EblModel {
+  const char* name;
+  const char* file;
+  const char* field_id;
+  const char* source;
+};
+
+constexpr std::array<EblModel, 2> kEblModels = {{
+    {"dominguez2011", "ebl_Dominguez2011_fiducial.txt",
+     "EBL-Dominguez2011-fiducial",
+     "Dominguez et al. 2011, doi:10.1111/j.1365-2966.2010.17631.x"},
+    {"saldana2021", "ebl_Saldana2021_fiducial.txt",
+     "EBL-Saldana-Lopez-2021-fiducial",
+     "Saldana-Lopez et al. 2021, doi:10.1093/mnras/stab2393"},
+}};
+
+const EblModel& find_ebl_model(const std::string& name) {
+  for (const auto& model : kEblModels) {
+    if (name == model.name) {
+      return model;
+    }
+  }
+  throw std::invalid_argument("unknown EBL model '" + name +
+                              "'; known models are dominguez2011, saldana2021");
+}
 
 void print_usage(std::ostream& stream) {
   stream << "usage: gnuprop-generate-photopion --output FILE [options]\n"
@@ -32,7 +65,13 @@ void print_usage(std::ostream& stream) {
             "  --data-dir DIR       input directory (default: data)\n"
             "  --energy-min EV      minimum nucleon energy (default: 1e15)\n"
             "  --energy-max EV      maximum nucleon energy (default: 1e23)\n"
-            "  --energy-nodes N     logarithmic grid size (default: 161)\n";
+            "  --energy-nodes N     logarithmic grid size (default: 161)\n"
+            "  --ebl MODEL          dominguez2011 | saldana2021\n"
+            "                       (default: dominguez2011)\n"
+            "  --redshift-max Z     maximum local redshift\n"
+            "                       (default: native nodes of the EBL model)\n"
+            "  --redshift-nodes N   linear redshift-grid size; use with\n"
+            "                       --redshift-max\n";
 }
 
 double parse_double(const char* text, const char* option) {
@@ -80,6 +119,12 @@ Options parse_options(int argc, char** argv) {
       options.maximum_energy_eV = parse_double(value, "--energy-max");
     } else if (option == "--energy-nodes") {
       options.energy_nodes = parse_size(value, "--energy-nodes");
+    } else if (option == "--ebl") {
+      options.ebl_model = value;
+    } else if (option == "--redshift-max") {
+      options.maximum_redshift = parse_double(value, "--redshift-max");
+    } else if (option == "--redshift-nodes") {
+      options.redshift_nodes = parse_size(value, "--redshift-nodes");
     } else {
       throw std::invalid_argument("unknown option " + option);
     }
@@ -91,6 +136,14 @@ Options parse_options(int argc, char** argv) {
       !(options.maximum_energy_eV > options.minimum_energy_eV) ||
       options.energy_nodes < 2) {
     throw std::invalid_argument("invalid energy grid");
+  }
+  find_ebl_model(options.ebl_model);
+  if ((options.maximum_redshift > 0.0) != (options.redshift_nodes > 0)) {
+    throw std::invalid_argument(
+        "--redshift-max and --redshift-nodes must be given together");
+  }
+  if (options.redshift_nodes == 1) {
+    throw std::invalid_argument("a redshift grid needs at least two nodes");
   }
   return options;
 }
@@ -110,6 +163,20 @@ std::vector<double> logarithmic_grid(double minimum, double maximum,
   return result;
 }
 
+std::vector<double> linear_grid(double minimum, double maximum,
+                                std::size_t size) {
+  std::vector<double> result;
+  result.reserve(size);
+  const auto width = maximum - minimum;
+  for (std::size_t index = 0; index < size; ++index) {
+    result.push_back(minimum + width * static_cast<double>(index) /
+                                   static_cast<double>(size - 1));
+  }
+  result.front() = minimum;
+  result.back() = maximum;
+  return result;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -119,8 +186,8 @@ int main(int argc, char** argv) {
         options.data_directory / "xsecs_photopion_sophia.txt";
     const auto inelasticity_path =
         options.data_directory / "inelasticity_photopion_sophia.txt";
-    const auto ebl_path =
-        options.data_directory / "ebl_Dominguez2011_fiducial.txt";
+    const auto& ebl_model = find_ebl_model(options.ebl_model);
+    const auto ebl_path = options.data_directory / ebl_model.file;
 
     const gnuprop::physics::SophiaPhotoPionCrossSection cross_section(
         cross_section_path);
@@ -129,17 +196,23 @@ int main(int argc, char** argv) {
     const gnuprop::physics::PhotoPionContinuousLosses losses(cross_section,
                                                               inelasticity);
     const gnuprop::physics::CmbPhotonField cmb;
-    const gnuprop::physics::TabulatedPhotonField ebl("EBL-Dominguez2011-fiducial",
-                                                      ebl_path);
+    const gnuprop::physics::TabulatedPhotonField ebl(ebl_model.field_id,
+                                                     ebl_path);
 
     const auto energies = logarithmic_grid(options.minimum_energy_eV,
                                            options.maximum_energy_eV,
                                            options.energy_nodes);
+    const auto redshifts =
+        options.redshift_nodes > 0
+            ? linear_grid(0.0, options.maximum_redshift, options.redshift_nodes)
+            : ebl.redshift_nodes();
+
     auto table = gnuprop::physics::make_photopion_continuous_loss_table(
-        energies, ebl.redshift_nodes(), losses,
+        energies, redshifts, losses,
         {{"cmb", std::cref(cmb)}, {"ebl", std::cref(ebl)}},
         {{"cmb_source", "Fixsen 2009, doi:10.1088/0004-637X/707/2/916"},
-         {"ebl_source", "Dominguez et al. 2011, doi:10.1111/j.1365-2966.2010.17631.x"},
+         {"ebl_model", ebl_model.name},
+         {"ebl_source", ebl_model.source},
          {"photopion_source", "Muecke et al. 2000, arXiv:astro-ph/9903478"},
          {"ebl_density_convention", "input contains physical density; no extra (1+z)^3 factor"}});
     gnuprop::data::write_binary_table(options.output, table);

@@ -6,8 +6,52 @@ schema change is always named here explicitly.
 
 ## Unreleased (0.1.0 -> 0.2.0)
 
+### Added
+
+- An official 43-file table set, built by the `production-tables` target into
+  `output/`. Every artifact contains one scalar quantity and its name states
+  projectile, produced secondary when present, and radiation target, for
+  example `photopion-secondary-production_proton_to_gamma_CMB_Dominguez2011`.
+  CMB+EBL sums are exact cell-by-cell sums; the two EBL models remain
+  alternatives. Each table has a generated `.txt` sidecar and
+  `output/README.md` indexes the directory. Documented in
+  `docs/official-tables.md`.
+- The analytic Nitu et al. 2021 universal radio-background model from the
+  pinned CRPropa3-data `URB_Nitu21` polynomial, over 1 kHz--1 THz. Its comoving
+  spectral density at fixed local photon energy is held constant, so the
+  physical density exposed to interaction integrals scales as `(1+z)^3`.
+  Gamma-gamma masters contain the separate `nitu2021` component; official
+  scalar files include radio-only, CMB+radio, and complete
+  `CMB_<EblModel>_Nitu2021` target variants.
+- `scalar-transport-table-v1` and its installed C++ reader. Published files use
+  binary format 1.1's compact regular-axis header: physical minimum, physical
+  maximum, node count, and `dx` or `d(ln x)`. Only the scalar `value` payload is
+  stored. The allocation-free 1-D/2-D/3-D query path computes brackets in O(1),
+  performs no string dispatch or axis-vector search, and validates quantity,
+  projectile, secondary, target, axes, units and non-negative values at load.
+- Local gamma-gamma absorption-rate masters and scalar publications,
+  `Gamma_gamma(E_local,z)=c/lambda` in `s^-1`, alongside the existing
+  line-of-sight optical-depth tables. The local rate has no cosmological
+  `dt/dz` factor and directly supplies a differential gamma transport equation.
+- `gnuprop-publish-tables`, the command that performs the scalar split, over
+  `gnuprop::data::publish_tables` in the library. A table that two masters both
+  produce -- the CMB component, which does not depend on the EBL model -- must
+  agree between them, or the run aborts before writing anything: masters
+  generated on different grids would otherwise leave the set silently
+  inconsistent. Published tables also drop the provenance of the photon fields
+  they do not hold, so a CMB-only file cannot be misread as carrying an EBL.
+- `--ebl`, `--redshift-max` and `--redshift-nodes` on
+  `gnuprop-generate-photopion`. The photopion schema carries one EBL component,
+  so the model is now a choice rather than a constant compiled into the app, and
+  the file records it in new `ebl_model` metadata. The defaults are unchanged:
+  Dominguez 2011 on that model's native redshift nodes.
+
 ### Changed
 
+- `gamma-gamma-optical-depth-v2` replaces the v1 master schema because adding
+  the required `tau_nitu2021` component changes its field contract. Published
+  scalar tables retain `scalar-transport-table-v1`; their explicit target
+  identity distinguishes EBL-only, radio-only, and summed variants.
 - Documentation states what the project does instead of how it differs from the
   implementation that preceded it. The "Differences from the legacy
   implementation" section is gone from the photopion document; the two facts it

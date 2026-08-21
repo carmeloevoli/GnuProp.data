@@ -1,95 +1,99 @@
-# Consuming the tables from another C++ code
+# Consuming the official tables from C++
 
-GnuProp.data is meant to be linked, not parsed. The binary format is documented
-in [binary-format.md](binary-format.md), but a C++ propagation code should never
-need it: each schema has a reader that validates the file and interpolates it
-the way the schema intends.
-
-A code in another language has to do the parsing and the interpolation itself.
-The format is small and fully specified, and `plotting/gnuprop_data` is a
-working reference implementation of both -- roughly 200 lines for the parser and
-100 for the interpolation -- so the cheapest route is to port that rather than
-work from the specification. It is analysis tooling for this repository, not a
-supported interface: a consumer that copies it owns the copy.
-
-## Linking
+GnuProp.data is meant to be linked, not re-parsed by every propagation code.
+The installed C++17 library has no third-party runtime dependencies:
 
 ```cmake
 find_package(GnuPropData REQUIRED)
 target_link_libraries(your_code PRIVATE GnuProp::data)
 ```
 
-That is the whole integration. The library is C++17 with no third-party runtime
-dependencies. `tests/consumer/` is a standalone project that does exactly this;
-`ctest -R consumer_package` installs the project into a scratch prefix, runs
-every generator against the installed data directory, then configures, builds,
-and runs that project against the result. If it passes, an external code can
-consume this release.
+## One reader for every published quantity
 
-## Reading a table
+Official files all use `scalar-transport-table-v1`: one regular grid, exactly
+one field named `value`, and explicit projectile, secondary, quantity and
+target-photon-field metadata.
 
 ```cpp
-#include "gnuprop/physics/photopion_loss_table.hpp"
+#include "gnuprop/data/scalar_transport_table.hpp"
 
-const auto losses = gnuprop::physics::PhotoPionLossTable::read(path);
-const auto beta = losses.fractional_loss_rate(
-    gnuprop::physics::Nucleon::proton, "total", 1.0e20, 0.0);   // s^-1
+const auto loss = gnuprop::data::ScalarTransportTable::read(path);
+loss.require_identity("photopion_fractional_energy_loss_rate",
+                      "proton", "CMB_Dominguez2011");
+
+const double beta = loss.value(1.0e20, 0.5); // s^-1
 ```
 
-| Schema | Header | Reader |
-| --- | --- | --- |
-| `photopion-continuous-loss-v1` | `photopion_loss_table.hpp` | `PhotoPionLossTable` |
-| `proton-pair-production-continuous-loss-v1` | `proton_pair_production_loss_table.hpp` | `ProtonPairProductionLossTable` |
-| `gamma-gamma-optical-depth-v1` | `gamma_gamma_optical_depth_table_reader.hpp` | `GammaGammaOpticalDepthTable` |
-| `photopion-secondary-production-rate-v1` | `photopion_secondary_production_table_reader.hpp` | `PhotoPionSecondaryProductionTable` |
+`require_identity` is intended to run once while wiring the solver. It prevents
+a valid but physically wrong file—for example a neutron or Saldana table—from
+being silently connected to a proton/Dominguez loss term.
 
-Each reader throws on construction if the file is not the schema it expects, so
-a mismatched or truncated table fails at load rather than silently returning
-wrong numbers.
-
-## Two things to get right
-
-**Stay inside the domain.** Interpolating outside a tabulated axis throws rather
-than clamping: a silently clamped rate is worse than a stopped run. Every reader
-reports its domain, so test rather than catch:
+Production tables use their natural axis order:
 
 ```cpp
-const auto [lowest, highest] = losses.nucleon_energy_range_eV();
+const auto production = gnuprop::data::ScalarTransportTable::read(path);
+production.require_identity("photopion_secondary_production_rate",
+                            "proton", "CMB_Dominguez2011", "gamma");
+
+const double rate = production.value(redshift, energy_fraction,
+                                     proton_energy_eV); // s^-1
 ```
 
-**Do not add the two EBL models.** They are alternatives. Every table keeps the
-CMB component separate so a consumer picks one model and adds it:
+The supported quantities are:
+
+| `quantity_id` | projectile | optional secondary | unit |
+| --- | --- | --- | --- |
+| `photopion_fractional_energy_loss_rate` | proton or neutron | — | `s^-1` |
+| `bethe_heitler_fractional_energy_loss_rate` | proton | — | `s^-1` |
+| `photopion_secondary_production_rate` | proton | gamma or `all_neutrinos` | `s^-1` |
+| `gamma_gamma_absorption_rate` | gamma | — | `s^-1` |
+| `gamma_gamma_optical_depth` | gamma | — | `1` |
+
+## Constant-time axis lookup
+
+Published axes are regular in their declared interpolation coordinate. Their
+binary headers store physical minimum, physical maximum, node count and
+coordinate step. For a linear axis the step is `dx`; for a logarithmic axis it
+is `d(ln x)`.
+
+The reader therefore computes brackets arithmetically in O(1). It performs no
+string dispatch and no binary search in the query path. Positive cell values
+are pre-transformed once, so a query needs only the four or eight multilinear
+weights and one final exponential. At a cell touching a true zero, values are
+interpolated linearly and clamped non-negative.
+
+The fast overloads allocate nothing:
 
 ```cpp
-const auto tau = depth.optical_depth("cmb", energy, redshift)
-               + depth.optical_depth("dominguez2011", energy, redshift);
+table.value(x);
+table.value(x, y);
+table.value(x, y, z);
 ```
 
-The same applies to `proton_beta_*` and to the production rates. The photopion
-loss table is the exception: it already carries a `total` field, because its EBL
-component is fixed at generation time.
+`axis_range(i)`, `axis_size(i)`, and `axis_coordinate_step(i)` expose the
+header grid. The last axis varies fastest in storage.
 
-## Why not read the numbers yourself
+## Domain and target rules
 
-The interpolation is part of the physics, not a detail of the reader. Values are
-interpolated in `log` when all enclosing corners are positive and linearly at
-zero-rate boundaries, on a logarithmic energy axis and a linear redshift axis.
-Reading the same numbers and interpolating linearly instead disagrees by:
+Queries outside any axis domain throw instead of clamping. A silently clamped
+interaction rate is generally more dangerous than a stopped transport run.
 
-| Table | median | worst |
-| --- | --- | --- |
-| photopion continuous loss | 0.15% | 154% |
-| proton pair production | 0.07% | 8077% |
-| gamma-gamma optical depth | 0.54% | 31% |
+The two EBL models are alternatives. For proton processes, prefer a
+ready-to-use target such as `CMB_Dominguez2011`. For gamma absorption, the
+complete target is for example `CMB_Dominguez2011_Nitu2021`, containing CMB,
+one EBL, and the radio background exactly once. Do not add another component
+already named in the target. The checked `target_photon_field` metadata makes
+the selected combination explicit.
 
-The medians are the trap. The large errors sit in the steep threshold regions
-that set the GZK feature and the gamma-ray horizon, so a consumer that rolls its
-own interpolation agrees almost everywhere and is badly wrong exactly where the
-answer matters. Linking the reader is what keeps the convention attached to the
-data.
+## Internal master readers
 
-If a text dump is needed anyway -- for a plot, a note, or a code that cannot
-link C++ -- `plotting/export_table.py` writes any slice as aligned text, CSV,
-Markdown, or LaTeX, with the schema, units, and pinned axes in the header. Treat
-it as a view of a table, not as the interface: whoever reads it has to implement
-the interpolation above.
+The older process-specific readers remain useful for generator regression tests
+and multi-component master files. Masters may contain explicit irregular axes
+and several fields. They are not the distributed GnuProp interface; the
+standalone installed-package test publishes the masters and consumes the same
+scalar files that a release ships.
+
+For another language, the binary format is fully specified and the Python
+`ScalarTransportTable` is the reference implementation. Text, CSV, Markdown,
+and LaTeX exports can materialize literal `x [y z] value` rows, but repeating
+coordinate columns is intentionally avoided in the compact binary artifact.

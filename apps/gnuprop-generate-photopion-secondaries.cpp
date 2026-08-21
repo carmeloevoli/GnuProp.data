@@ -14,7 +14,6 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
-#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -32,8 +31,8 @@ struct Options {
   double minimum_fraction = 1.0e-6;
   double maximum_fraction = 1.0;
   std::size_t fraction_nodes = 384;
-  double maximum_redshift = std::numeric_limits<double>::quiet_NaN();
-  std::size_t redshift_nodes = 0;
+  double maximum_redshift = 3.9;
+  std::size_t redshift_nodes = 79;
   double maximum_log_eta_step = 0.25;
 };
 
@@ -53,10 +52,8 @@ void print_usage(std::ostream &stream) {
          "  --x-max X            maximum E_secondary/E_proton (default: 1)\n"
          "  --x-nodes N          logarithmic fraction-grid size (default: "
          "384)\n"
-         "  --redshift-max Z     maximum redshift for a linear custom grid\n"
-         "  --redshift-nodes N   custom redshift-grid size; use with "
-         "--redshift-max\n"
-         "                       (default: native Dominguez redshift nodes)\n"
+         "  --redshift-max Z     maximum redshift (default: 3.9)\n"
+         "  --redshift-nodes N   linear redshift-grid size (default: 79)\n"
          "  --integration-log-step VALUE  maximum d ln(eta) (default: 0.25)\n";
 }
 
@@ -125,19 +122,12 @@ Options parse_options(int argc, char **argv) {
   if (options.output.empty()) {
     throw std::invalid_argument("--output is required");
   }
-  const auto has_redshift_maximum = std::isfinite(options.maximum_redshift);
-  const auto has_redshift_nodes = options.redshift_nodes != 0;
-  if (has_redshift_maximum != has_redshift_nodes) {
-    throw std::invalid_argument(
-        "--redshift-max and --redshift-nodes must be specified together");
-  }
   if (!(options.minimum_energy_eV > 0.0) ||
       !(options.maximum_energy_eV > options.minimum_energy_eV) ||
       options.energy_nodes < 2 || !(options.minimum_fraction > 0.0) ||
       !(options.maximum_fraction > options.minimum_fraction) ||
       options.maximum_fraction > 1.0 || options.fraction_nodes < 2 ||
-      (has_redshift_maximum &&
-       (!(options.maximum_redshift > 0.0) || options.redshift_nodes < 2)) ||
+      !(options.maximum_redshift > 0.0) || options.redshift_nodes < 2 ||
       !(options.maximum_log_eta_step > 0.0)) {
     throw std::invalid_argument(
         "invalid photopion secondary-production generation settings");
@@ -202,9 +192,7 @@ int main(int argc, char **argv) {
         model, {options.maximum_log_eta_step});
 
     const auto redshifts =
-        std::isfinite(options.maximum_redshift)
-            ? linear_grid(0.0, options.maximum_redshift, options.redshift_nodes)
-            : dominguez.redshift_nodes();
+        linear_grid(0.0, options.maximum_redshift, options.redshift_nodes);
     auto table = gnuprop::physics::make_photopion_secondary_production_table(
         redshifts,
         logarithmic_grid(options.minimum_fraction, options.maximum_fraction,

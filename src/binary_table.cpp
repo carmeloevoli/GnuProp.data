@@ -1,6 +1,8 @@
 #include "gnuprop/data/binary_table.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -16,8 +18,11 @@ namespace {
 constexpr std::array<std::uint8_t, 8> magic = {
     'G', 'N', 'U', 'P', 'R', 'O', 'P', 'D'};
 constexpr std::uint16_t format_major = 1;
-constexpr std::uint16_t format_minor = 0;
+constexpr std::uint16_t format_minor = 1;
 constexpr std::uint32_t checksum_flag = 1U;
+constexpr std::uint32_t regular_axes_flag = 2U;
+constexpr std::uint32_t supported_flags = checksum_flag | regular_axes_flag;
+constexpr const char* scalar_transport_schema = "scalar-transport-table-v1";
 
 static_assert(sizeof(double) == sizeof(std::uint64_t),
               "the binary table format requires 64-bit doubles");
@@ -219,14 +224,105 @@ std::uint8_t encode_axis_scale(AxisScale scale) {
   throw std::logic_error("cannot encode an unknown axis scale");
 }
 
+double interpolation_coordinate(AxisScale scale, double value) {
+  return scale == AxisScale::logarithmic ? std::log(value) : value;
+}
+
+struct RegularAxis {
+  double minimum;
+  double maximum;
+  double step;
+};
+
+RegularAxis regular_axis(const Axis& axis) {
+  if (axis.nodes().size() < 2) {
+    throw std::invalid_argument(
+        "compact regular-axis encoding requires at least two nodes");
+  }
+  const auto minimum = axis.nodes().front();
+  const auto maximum = axis.nodes().back();
+  const auto coordinate_minimum =
+      interpolation_coordinate(axis.scale(), minimum);
+  const auto coordinate_maximum =
+      interpolation_coordinate(axis.scale(), maximum);
+  const auto step =
+      (coordinate_maximum - coordinate_minimum) /
+      static_cast<double>(axis.nodes().size() - 1);
+  const auto tolerance = 256.0 * std::numeric_limits<double>::epsilon();
+  for (std::size_t index = 1; index + 1 < axis.nodes().size(); ++index) {
+    const auto actual =
+        interpolation_coordinate(axis.scale(), axis.nodes()[index]);
+    const auto expected =
+        coordinate_minimum + step * static_cast<double>(index);
+    if (std::abs(actual - expected) >
+        tolerance * std::max({1.0, std::abs(actual), std::abs(expected)})) {
+      throw std::invalid_argument(
+          "compact scalar tables require axes regular in their declared "
+          "interpolation coordinates");
+    }
+  }
+  return {minimum, maximum, step};
+}
+
+std::vector<double> reconstruct_regular_axis(AxisScale scale,
+                                             std::size_t count,
+                                             double minimum,
+                                             double maximum,
+                                             double step) {
+  if (count < 2 || !std::isfinite(minimum) || !std::isfinite(maximum) ||
+      !std::isfinite(step) || step <= 0.0 || maximum <= minimum ||
+      (scale == AxisScale::logarithmic && minimum <= 0.0)) {
+    throw std::runtime_error(
+        "binary table contains an invalid regular-axis descriptor");
+  }
+  const auto coordinate_minimum = interpolation_coordinate(scale, minimum);
+  const auto coordinate_maximum = interpolation_coordinate(scale, maximum);
+  const auto expected_step =
+      (coordinate_maximum - coordinate_minimum) /
+      static_cast<double>(count - 1);
+  const auto tolerance = 256.0 * std::numeric_limits<double>::epsilon();
+  if (std::abs(step - expected_step) >
+      tolerance * std::max({1.0, std::abs(step), std::abs(expected_step)})) {
+    throw std::runtime_error(
+        "binary table regular-axis step is inconsistent with its range");
+  }
+
+  std::vector<double> nodes;
+  nodes.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    const auto coordinate =
+        coordinate_minimum + step * static_cast<double>(index);
+    nodes.push_back(scale == AxisScale::logarithmic ? std::exp(coordinate)
+                                                    : coordinate);
+  }
+  nodes.front() = minimum;
+  nodes.back() = maximum;
+  return nodes;
+}
+
 } // namespace
 
 void write_binary_table(std::ostream& output, const Table& table) {
+  const auto schema = table.metadata().find("schema");
+  const auto compact_axes =
+      schema != table.metadata().end() && schema->second == scalar_transport_schema;
+  std::vector<RegularAxis> regular_axes;
+  if (compact_axes) {
+    if (table.fields().size() != 1 || table.fields()[0].name() != "value") {
+      throw std::invalid_argument(
+          "a compact scalar transport table must contain exactly one 'value' field");
+    }
+    regular_axes.reserve(table.axes().size());
+    for (const auto& axis : table.axes()) {
+      regular_axes.push_back(regular_axis(axis));
+    }
+  }
+
   Writer writer(output);
   writer.raw(magic.data(), magic.size(), false);
   writer.u16(format_major);
-  writer.u16(format_minor);
-  writer.u32(checksum_flag);
+  writer.u16(compact_axes ? format_minor : 0U);
+  writer.u32(checksum_flag | (compact_axes ? regular_axes_flag : 0U));
   writer.u32(checked_u32(table.metadata().size(), "metadata count"));
   writer.u32(checked_u32(table.axes().size(), "axis count"));
   writer.u32(checked_u32(table.fields().size(), "field count"));
@@ -235,13 +331,20 @@ void write_binary_table(std::ostream& output, const Table& table) {
     writer.string(item.first);
     writer.string(item.second);
   }
-  for (const auto& axis : table.axes()) {
+  for (std::size_t index = 0; index < table.axes().size(); ++index) {
+    const auto& axis = table.axes()[index];
     writer.string(axis.name());
     writer.string(axis.unit());
     writer.u8(encode_axis_scale(axis.scale()));
     writer.u64(axis.nodes().size());
-    for (const auto node : axis.nodes()) {
-      writer.f64(node);
+    if (compact_axes) {
+      writer.f64(regular_axes[index].minimum);
+      writer.f64(regular_axes[index].maximum);
+      writer.f64(regular_axes[index].step);
+    } else {
+      for (const auto node : axis.nodes()) {
+        writer.f64(node);
+      }
     }
   }
   for (const auto& field : table.fields()) {
@@ -271,9 +374,12 @@ Table read_binary_table(std::istream& input, const BinaryReadLimits& limits) {
                              std::to_string(major) + "." +
                              std::to_string(minor));
   }
-  if (reader.u32() != checksum_flag) {
+  const auto flags = reader.u32();
+  if ((flags & checksum_flag) == 0U || (flags & ~supported_flags) != 0U ||
+      ((flags & regular_axes_flag) != 0U && minor < 1U)) {
     throw std::runtime_error("binary table uses unsupported format flags");
   }
+  const auto compact_axes = (flags & regular_axes_flag) != 0U;
 
   const auto metadata_count = static_cast<std::size_t>(reader.u32());
   const auto axis_count = static_cast<std::size_t>(reader.u32());
@@ -310,9 +416,16 @@ Table read_binary_table(std::istream& input, const BinaryReadLimits& limits) {
     expected_values *= count;
 
     std::vector<double> nodes;
-    nodes.reserve(count);
-    for (std::size_t node = 0; node < count; ++node) {
-      nodes.push_back(reader.f64());
+    if (compact_axes) {
+      const auto minimum = reader.f64();
+      const auto maximum = reader.f64();
+      const auto step = reader.f64();
+      nodes = reconstruct_regular_axis(scale, count, minimum, maximum, step);
+    } else {
+      nodes.reserve(count);
+      for (std::size_t node = 0; node < count; ++node) {
+        nodes.push_back(reader.f64());
+      }
     }
     axes.emplace_back(std::move(name), std::move(unit), scale,
                       std::move(nodes));
@@ -375,4 +488,3 @@ Table read_binary_table(const std::filesystem::path& path,
 }
 
 } // namespace gnuprop::data
-

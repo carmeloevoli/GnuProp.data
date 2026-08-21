@@ -5,9 +5,9 @@ and exposes the grid together with an interpolator that reproduces the
 corresponding C++ consumer-side reader.  Prose metadata conventions are left as
 plain metadata: the structural contract is what a plot depends on.
 
-The alternative EBL models are never combined.  ``*_total`` helpers take the
-model name explicitly and add it to the CMB component, which is the only
-combination the schemas allow.
+The alternative EBL models are never combined. For gamma-gamma tables the
+``*_total`` helpers add the selected EBL and the Nitu2021 radio background to
+the CMB component.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from .binary import LINEAR, LOGARITHMIC, Table, read_table
 from .interp import GridInterpolator
 
 EBL_MODELS = ("saldana2021", "dominguez2011")
+RADIO_MODELS = ("nitu2021",)
 
 EBL_LABELS = {
     "cmb": "CMB",
@@ -28,15 +29,18 @@ EBL_LABELS = {
     "dominguez2011": "EBL (Dominguez 2011)",
     "ebl": "EBL",
     "total": "total",
+    "nitu2021": "radio background (Nitu et al. 2021)",
 }
 
 __all__ = [
     "EBL_LABELS",
     "EBL_MODELS",
+    "RADIO_MODELS",
     "GammaGammaOpticalDepthTable",
     "PhotoPionLossTable",
     "PhotoPionSecondaryProductionTable",
     "ProtonPairProductionLossTable",
+    "ScalarTransportTable",
     "SchemaError",
     "open_table",
 ]
@@ -240,15 +244,15 @@ class ProtonPairProductionLossTable(_TableView):
 
 
 class GammaGammaOpticalDepthTable(_TableView):
-    """``gamma-gamma-optical-depth-v1``: line-of-sight gamma-ray attenuation."""
+    """``gamma-gamma-optical-depth-v2``: line-of-sight gamma-ray attenuation."""
 
-    SCHEMA = "gamma-gamma-optical-depth-v1"
+    SCHEMA = "gamma-gamma-optical-depth-v2"
     AXES = (
         ("observed_gamma_energy", "eV", LOGARITHMIC),
         ("source_redshift", "1", LINEAR),
     )
     FIELD_UNIT = "1"
-    COMPONENTS = ("cmb",) + EBL_MODELS
+    COMPONENTS = ("cmb",) + EBL_MODELS + RADIO_MODELS
 
     @classmethod
     def field_names(cls) -> Tuple[str, ...]:
@@ -283,18 +287,29 @@ class GammaGammaOpticalDepthTable(_TableView):
             self.grid(component), observed_energy_eV, source_redshift
         )
 
-    def tau_total(self, ebl_model: str, observed_energy_eV, source_redshift):
-        """CMB plus one EBL model; the two EBL models are never added."""
+    def tau_total(
+        self, ebl_model: str, observed_energy_eV, source_redshift,
+        radio_model: str = "nitu2021",
+    ):
+        """CMB plus one EBL and the selected radio-background model."""
         _require_ebl_model(ebl_model)
-        return self.tau("cmb", observed_energy_eV, source_redshift) + self.tau(
-            ebl_model, observed_energy_eV, source_redshift
+        _require_radio_model(radio_model)
+        return (
+            self.tau("cmb", observed_energy_eV, source_redshift)
+            + self.tau(ebl_model, observed_energy_eV, source_redshift)
+            + self.tau(radio_model, observed_energy_eV, source_redshift)
         )
 
-    def attenuation(self, ebl_model: str, observed_energy_eV, source_redshift):
-        """``exp(-tau)`` for the CMB plus one EBL model."""
+    def attenuation(
+        self, ebl_model: str, observed_energy_eV, source_redshift,
+        radio_model: str = "nitu2021",
+    ):
+        """``exp(-tau)`` for CMB plus one EBL and one radio model."""
         return np.exp(
             -np.asarray(
-                self.tau_total(ebl_model, observed_energy_eV, source_redshift)
+                self.tau_total(
+                    ebl_model, observed_energy_eV, source_redshift, radio_model
+                )
             )
         )
 
@@ -418,7 +433,140 @@ class PhotoPionSecondaryProductionTable(_TableView):
         )
 
 
+class ScalarTransportTable(_TableView):
+    """One published scalar transport quantity on one regular grid."""
+
+    SCHEMA = "scalar-transport-table-v1"
+    FIELD_UNIT = ""
+
+    _SPECS = {
+        "photopion_fractional_energy_loss_rate": (
+            "photopion-continuous-loss-v1", "s^-1",
+            (("nucleon_energy", "eV", LOGARITHMIC),
+             ("redshift", "1", LINEAR)),
+        ),
+        "bethe_heitler_fractional_energy_loss_rate": (
+            "proton-pair-production-continuous-loss-v1", "s^-1",
+            (("proton_energy", "eV", LOGARITHMIC),
+             ("redshift", "1", LINEAR)),
+        ),
+        "gamma_gamma_optical_depth": (
+            "gamma-gamma-optical-depth-v2", "1",
+            (("observed_gamma_energy", "eV", LOGARITHMIC),
+             ("source_redshift", "1", LINEAR)),
+        ),
+        "gamma_gamma_absorption_rate": (
+            "gamma-gamma-absorption-rate-v1", "s^-1",
+            (("local_gamma_energy", "eV", LOGARITHMIC),
+             ("redshift", "1", LINEAR)),
+        ),
+        "photopion_secondary_production_rate": (
+            "photopion-secondary-production-rate-v1", "s^-1",
+            (("redshift", "1", LINEAR),
+             ("secondary_energy_fraction", "1", LOGARITHMIC),
+             ("proton_energy", "eV", LOGARITHMIC)),
+        ),
+    }
+
+    def __init__(self, table: Table, method: str = "linear") -> None:
+        if table.schema != self.SCHEMA:
+            raise SchemaError(f"expected a '{self.SCHEMA}' table")
+        required = (
+            "source_schema", "quantity_id", "projectile",
+            "target_photon_field", "value_interpolation",
+        )
+        for key in required:
+            if not table.metadata.get(key):
+                raise SchemaError(
+                    f"scalar transport table requires '{key}' metadata"
+                )
+        if table.metadata["value_interpolation"] != "hybrid-log-linear":
+            raise SchemaError("unsupported scalar interpolation contract")
+
+        quantity_id = table.metadata["quantity_id"]
+        try:
+            source_schema, unit, axes = self._SPECS[quantity_id]
+        except KeyError:
+            raise SchemaError(
+                f"unknown scalar transport quantity '{quantity_id}'"
+            ) from None
+        if table.metadata["source_schema"] != source_schema:
+            raise SchemaError("scalar quantity does not match its source schema")
+        if len(table.axes) != len(axes):
+            raise SchemaError("scalar quantity has the wrong rank")
+        for axis, (name, expected_unit, scale) in zip(table.axes, axes):
+            if (axis.name, axis.unit, axis.scale) != (name, expected_unit, scale):
+                raise SchemaError(f"invalid scalar transport axis '{axis.name}'")
+            coordinates = np.log(axis.nodes) if axis.is_logarithmic else axis.nodes
+            expected = np.linspace(coordinates[0], coordinates[-1], axis.size)
+            if not np.allclose(
+                coordinates, expected,
+                rtol=256 * np.finfo(float).eps,
+                atol=256 * np.finfo(float).eps,
+            ):
+                raise SchemaError("scalar transport axes must be regular")
+        if table.field_names != ("value",) or table.field("value").unit != unit:
+            raise SchemaError(
+                "scalar table must contain one dimensioned value field"
+            )
+        if np.any(table.values("value") < 0.0):
+            raise SchemaError("scalar transport values cannot be negative")
+
+        secondary = table.metadata.get("secondary", "")
+        if quantity_id == "photopion_secondary_production_rate":
+            if secondary not in ("gamma", "all_neutrinos"):
+                raise SchemaError("invalid photopion secondary identity")
+        elif secondary:
+            raise SchemaError("non-production scalar table declares a secondary")
+
+        self._table = table
+        self._interpolator = GridInterpolator(
+            [axis.nodes for axis in table.axes],
+            [axis.is_logarithmic for axis in table.axes],
+            [axis.name for axis in table.axes],
+            method=method,
+        )
+
+    @classmethod
+    def field_names(cls) -> Tuple[str, ...]:
+        return ("value",)
+
+    @property
+    def quantity_id(self) -> str:
+        return self.metadata["quantity_id"]
+
+    @property
+    def projectile(self) -> str:
+        return self.metadata["projectile"]
+
+    @property
+    def target_photon_field(self) -> str:
+        return self.metadata["target_photon_field"]
+
+    @property
+    def secondary(self) -> str:
+        return self.metadata.get("secondary", "")
+
+    def value(self, *coordinates) -> np.ndarray:
+        return self._interpolator(self._grid("value"), *coordinates)
+
+    def require_identity(
+        self, quantity_id: str, projectile: str, target: str,
+        secondary: str = "",
+    ) -> None:
+        expected = (quantity_id, projectile, target, secondary)
+        found = (
+            self.quantity_id, self.projectile,
+            self.target_photon_field, self.secondary,
+        )
+        if expected != found:
+            raise SchemaError(
+                f"scalar transport identity mismatch: {found} != {expected}"
+            )
+
+
 _VIEWS = (
+    ScalarTransportTable,
     PhotoPionLossTable,
     ProtonPairProductionLossTable,
     GammaGammaOpticalDepthTable,
@@ -431,6 +579,14 @@ def _require_ebl_model(ebl_model: str) -> None:
         raise SchemaError(
             f"unknown EBL model '{ebl_model}'; expected one of "
             f"{', '.join(EBL_MODELS)}"
+        )
+
+
+def _require_radio_model(radio_model: str) -> None:
+    if radio_model not in RADIO_MODELS:
+        raise SchemaError(
+            f"unknown radio-background model '{radio_model}'; expected one of "
+            f"{', '.join(RADIO_MODELS)}"
         )
 
 

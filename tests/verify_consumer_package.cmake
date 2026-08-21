@@ -41,6 +41,7 @@ endforeach()
 # own redshift grid.
 run("photopion generator" "${prefix}/bin/gnuprop-generate-photopion"
     --data-dir "${data}" --energy-min 1e19 --energy-max 1e20 --energy-nodes 2
+    --redshift-max 0.1 --redshift-nodes 2
     --output "${tables}/photopion.gpd")
 run("pair-production generator" "${prefix}/bin/gnuprop-generate-pair-production"
     --data-dir "${data}" --energy-min 1e19 --energy-max 1e20 --energy-nodes 2
@@ -49,12 +50,20 @@ run("pair-production generator" "${prefix}/bin/gnuprop-generate-pair-production"
 run("optical-depth generator" "${prefix}/bin/gnuprop-generate-optical-depth"
     --data-dir "${data}" --energy-min 1e11 --energy-max 1e15 --energy-nodes 3
     --redshift-max 0.1 --redshift-nodes 3
-    --output "${tables}/optical-depth.gpd")
+    --output "${tables}/optical-depth.gpd"
+    --absorption-output "${tables}/absorption-rate.gpd")
 run("secondaries generator" "${prefix}/bin/gnuprop-generate-photopion-secondaries"
     --data-dir "${data}" --energy-min 1e19 --energy-max 1e20 --energy-nodes 2
     --x-min 1e-4 --x-max 1e-2 --x-nodes 3
     --redshift-max 0.1 --redshift-nodes 2
     --output "${tables}/secondaries.gpd")
+run("table publisher" "${prefix}/bin/gnuprop-publish-tables"
+    --output-dir "${tables}/published"
+    --input "${tables}/photopion.gpd"
+    --input "${tables}/pair-production.gpd"
+    --input "${tables}/optical-depth.gpd"
+    --input "${tables}/absorption-rate.gpd"
+    --input "${tables}/secondaries.gpd")
 
 run("consumer configure" ${CMAKE_COMMAND} -S "${SOURCE_DIR}/tests/consumer"
     -B "${consumer_build}" -DCMAKE_PREFIX_PATH=${prefix}
@@ -65,5 +74,10 @@ find_program(consumer gnuprop_consumer PATHS "${consumer_build}" NO_DEFAULT_PATH
 if(NOT consumer)
   message(FATAL_ERROR "the consumer executable was not produced")
 endif()
-run("consumer run" "${consumer}" "${tables}/photopion.gpd"
-    "${tables}/optical-depth.gpd")
+set(published "${tables}/published")
+run("consumer run" "${consumer}"
+    "${published}/photopion-continuous-loss_proton_CMB_Dominguez2011.gpd"
+    "${published}/proton-pair-production-loss_proton_CMB_Dominguez2011.gpd"
+    "${published}/photopion-secondary-production_proton_to_gamma_CMB_Dominguez2011.gpd"
+    "${published}/gamma-gamma-optical-depth_gamma_CMB_Dominguez2011_Nitu2021.gpd"
+    "${published}/gamma-gamma-absorption-rate_gamma_CMB_Dominguez2011_Nitu2021.gpd")

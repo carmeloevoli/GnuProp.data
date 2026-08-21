@@ -112,7 +112,7 @@ interpolates linearly in redshift and logarithmically in `x` and `E_p`; it uses
 logarithmic rate interpolation when all eight corners are positive and linear
 rate interpolation at zero boundaries.
 
-Generate the default table on the native Dominguez redshift nodes with:
+Generate the default master table on the regular 79-node redshift grid with:
 
 ```sh
 build/gnuprop-generate-photopion-secondaries \
@@ -120,7 +120,8 @@ build/gnuprop-generate-photopion-secondaries \
   --output photopion-secondary-production.gpd
 ```
 
-The default `E_p` and `x` grids match the former `PhotoPionCached` grids:
-144 nodes from `10^15` to `10^24 eV` and 384 nodes from `10^-6` to `1`.
-The redshift domain stops at `z=3.9`, because values outside the Dominguez
-model support are not invented.
+The default `E_p` and `x` grids use 144 nodes from `10^15` to `10^24 eV` and
+384 nodes from `10^-6` to `1`. Redshift uses 79 regular nodes from 0 to 3.9,
+the common support limit of the EBL models. Regular published axes can
+therefore be reconstructed from their compact headers and indexed without a
+search.

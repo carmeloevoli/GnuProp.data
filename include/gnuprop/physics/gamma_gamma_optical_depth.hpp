@@ -31,6 +31,12 @@ public:
   inverse_mean_free_path_cm_inverse(double local_gamma_energy_eV,
                                     double redshift,
                                     const PhotonField &photon_field) const;
+  // Local proper-time destruction rate used by a differential gamma-ray
+  // transport equation. Unlike optical depth, this quantity is independent of
+  // the line-of-sight cosmology.
+  double absorption_rate_s_inverse(double local_gamma_energy_eV,
+                                   double redshift,
+                                   const PhotonField &photon_field) const;
   double differential_optical_depth(double observed_gamma_energy_eV,
                                     double redshift,
                                     const PhotonField &photon_field) const;
